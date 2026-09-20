@@ -1,16 +1,42 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover">
   <meta name="theme-color" content="#4f46e5">
-  <!--
-      manifest.json provides metadata used when your web app is added to the
-      homescreen on Android. See https://developers.google.com/web/fundamentals/engage-and-retain/web-app-manifest/
-    -->
+  <meta name="description" content="Phần mềm chấm điểm và điều hành giải Vovinam: đối kháng, thi quyền, đồng bộ thời gian thực giữa nhiều máy trong sân.">
+
+  <!-- PWA: cai ra man hinh chinh. SVG truoc, .ico sau.
+       apple-touch-icon phai nen dac - iOS ghep icon trong suot len nen den. -->
+  <link rel="icon" type="image/svg+xml" href="%PUBLIC_URL%/images/logo.svg">
+  <link rel="icon" href="%PUBLIC_URL%/favicon.ico" sizes="256x256">
+  <link rel="apple-touch-icon" href="%PUBLIC_URL%/images/apple-touch-icon.png">
   <link rel="manifest" href="%PUBLIC_URL%/manifest.json">
-  <link rel="shortcut icon" href="%PUBLIC_URL%/favicon.ico">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Cóc Vương">
+
+  <!-- Thumbnail khi dan link (Zalo/Facebook/Messenger). Crawler khong chay JS
+       nen the phai nam san o day. og:image phai la URL tuyet doi: authDomain
+       von bang dung ten mien app nen dev/prod tu tro dung. Doi anh thi doi ten
+       file (Zalo cache preview rat lau). -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Cóc Vương">
+  <meta property="og:title" content="Cóc Vương - Hệ thống chấm điểm Vovinam">
+  <meta property="og:description" content="Chấm điểm đối kháng và thi quyền, đồng bộ thời gian thực giữa nhiều máy trong sân.">
+  <meta property="og:url" content="https://%REACT_APP_FIREBASE_AUTH_DOMAIN%/">
+  <meta property="og:image" content="https://%REACT_APP_FIREBASE_AUTH_DOMAIN%/images/og-image.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Cóc Vương - Hệ thống chấm điểm Vovinam">
+  <meta property="og:locale" content="vi_VN">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Cóc Vương - Hệ thống chấm điểm Vovinam">
+  <meta name="twitter:image" content="https://%REACT_APP_FIREBASE_AUTH_DOMAIN%/images/og-image.jpg">
+
   <!-- Font Awesome: preconnect truoc de bang icon khong chan luc ve trang dau -->
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
@@ -25,7 +51,7 @@
     gtag('config', 'G-HPGXRB180Q');
   </script>
 
-  <title>Cóc Vương</title>
+  <title>Cóc Vương - Hệ thống chấm điểm Vovinam</title>
 
 </head>
 

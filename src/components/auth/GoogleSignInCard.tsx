@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import logo from '../../assets/img/logo.png';
 import Button from '../ui/Button';
-import { signInWithGoogle, describeAuthError, AppUser } from '../../services/authService';
+import {
+  signInWithGoogle, consumeRedirectResult, describeAuthError, AppUser,
+} from '../../services/authService';
 
 interface GoogleSignInCardProps {
   /** Dong tieu de, vi du "Tao giai" */
@@ -29,15 +31,26 @@ const GoogleSignInCard: React.FC<GoogleSignInCardProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  // Vua quay ve tu Google (redirect) ma that bai thi phai noi ro o day
+  useEffect(() => {
+    let alive = true;
+    consumeRedirectResult()
+      .then((user) => { if (alive && user) onSignedIn?.(user); })
+      .catch((err) => { if (alive) setError(describeAuthError(err)); });
+    return () => { alive = false; };
+  }, []);
+
   const handleSignIn = async () => {
     setBusy(true);
     setError('');
     try {
       const user = await signInWithGoogle();
+      // null = dang chuyen sang Google: giu nut o trang thai cho
+      if (!user) return;
       onSignedIn?.(user);
+      setBusy(false);
     } catch (err) {
       setError(describeAuthError(err));
-    } finally {
       setBusy(false);
     }
   };
@@ -65,7 +78,7 @@ const GoogleSignInCard: React.FC<GoogleSignInCardProps> = ({
             onClick={handleSignIn}
             disabled={busy}
           >
-            {busy ? 'Đang mở cửa sổ Google…' : 'Đăng nhập bằng Google'}
+            {busy ? 'Đang mở Google…' : 'Đăng nhập bằng Google'}
           </Button>
 
           {error && (

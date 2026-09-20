@@ -20,6 +20,7 @@ import ReactGA from 'react-ga4';
 import { ErrorBoundary, LeaveGuardHost, confirmNavigation } from './components/common';
 import { AuthGate } from './components/auth';
 import RequestAccessPanel from './components/tournament/RequestAccessPanel';
+import { consumeRedirectResult } from './services/authService';
 
 // Extend Window interface for GA_INITIALIZED
 declare global {
@@ -33,6 +34,11 @@ if (!window.GA_INITIALIZED) {
   ReactGA.initialize('G-HPGXRB180Q');
   window.GA_INITIALIZED = true;
 }
+
+// Vua quay ve tu Google (dang nhap redirect tren dien thoai): doc ket qua
+// ngay luc khoi dong de ghi ho so nguoi dung, du trang dang mo khong phai
+// man dang nhap. Loi thi GoogleSignInCard hien ra.
+consumeRedirectResult().catch(() => undefined);
 
 // Track pageview
 ReactGA.send({ hitType: "pageview", page: window.location.pathname });

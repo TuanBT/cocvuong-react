@@ -12,7 +12,7 @@ Một giải gồm hai loại nội dung, cả hai đều chấm được cùng 
   và thấp nhất lấy 3 điểm giữa, 3 giám định thì cộng cả 3. Tự xếp hạng trong
   từng nội dung.
 
-🌐 Đang chạy tại **[cocvuong.com](https://cocvuong.com)**
+🌐 Đang chạy tại **[cocvuong.buitientuan.com](https://cocvuong.buitientuan.com)**
 
 ---
 
