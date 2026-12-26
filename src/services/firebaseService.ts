@@ -16,8 +16,9 @@ import {
   off,
   Database,
   DatabaseReference,
-  DataSnapshot
-} from "firebase/database";
+  DataSnapshot,
+  assertDbPrefix
+} from "../firebaseDb";
 import { Tournament, TournamentSetting, CombatMatch, CombatArena, RefereeScore, TournamentId } from '../types';
 
 // Singleton instance
@@ -40,6 +41,8 @@ export const getFirebaseDb = (): Database => {
   if (dbInstance) {
     return dbInstance;
   }
+
+  assertDbPrefix();
 
   const firebaseConfig: FirebaseConfig = {
     apiKey: process.env.REACT_APP_FIREBASE_API_KEY,

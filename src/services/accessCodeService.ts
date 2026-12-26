@@ -32,7 +32,7 @@
  */
 import {
   ref, get, set, update, remove, child, onValue, off,
-} from 'firebase/database';
+} from '../firebaseDb';
 import { database } from '../firebase';
 import type { TournamentId } from '../types';
 

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import React, { Component, createRef, RefObject } from 'react';
 import { database } from '../firebase';
-import { ref, set, get, update, child, onValue, off, Database, DatabaseReference } from "firebase/database";
+import { ref, set, get, update, child, onValue, off, Database, DatabaseReference } from "../firebaseDb";
 import logo from '../assets/img/logo.png';
 import sound from '../assets/sound/School_Bell.mp3';
 import { ToastContainer, toast } from 'react-toastify';
@@ -58,6 +58,7 @@ import {
 
 // Import components
 import FighterInfoModal from '../components/combat/FighterInfoModal';
+import { cornerFlagSrc } from '../utils/flag';
 
 // Import types
 import {
@@ -69,6 +70,14 @@ import {
     Fighter,
     TournamentId,
 } from '../types';
+
+/**
+ * Mau goc cho o diem lon va o giam dinh. Dam hon do/xanh thuan (#ff0000 /
+ * #0000ff): do thuan choi gat tren may chieu va chu trang tren no kho doc,
+ * xanh thuan thi toi han so voi do — cap nay can nhau hon ma van ro goc.
+ */
+const CORNER_RED = '#dc2626';  // Tailwind red-600
+const CORNER_BLUE = '#1d4ed8'; // Tailwind blue-700
 
 // Props interface
 interface GiamSatDoiKhangProps {
@@ -308,11 +317,11 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             iconWinRed: false,
             iconWinBlue: false,
             timerBgColor: this.silverColor,
-            redScoreBgColor: 'red',
+            redScoreBgColor: CORNER_RED,
             redScoreColor: 'white',
-            blueScoreBgColor: 'blue',
+            blueScoreBgColor: CORNER_BLUE,
             blueScoreColor: 'white',
-            refereeScores: Array(5).fill({ redScore: 0, blueScore: 0, redBg: '', redColor: 'red', blueBg: '', blueColor: 'blue' }),
+            refereeScores: Array(5).fill({ redScore: 0, blueScore: 0, redBg: '', redColor: CORNER_RED, blueBg: '', blueColor: CORNER_BLUE }),
             onlineSlots: new Set<string>(),
             remindRed: 0,
             warningRed: 0,
@@ -794,10 +803,10 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                     refereeScores.push({
                         redScore: refereeData.redScore,
                         blueScore: refereeData.blueScore,
-                        redBg: refereeData.redScore !== 0 ? 'red' : '',
-                        redColor: refereeData.redScore !== 0 ? 'white' : 'red',
-                        blueBg: refereeData.blueScore !== 0 ? 'blue' : '',
-                        blueColor: refereeData.blueScore !== 0 ? 'white' : 'blue',
+                        redBg: refereeData.redScore !== 0 ? CORNER_RED : '',
+                        redColor: refereeData.redScore !== 0 ? 'white' : CORNER_RED,
+                        blueBg: refereeData.blueScore !== 0 ? CORNER_BLUE : '',
+                        blueColor: refereeData.blueScore !== 0 ? 'white' : CORNER_BLUE,
                     });
                 }
             }
@@ -908,9 +917,9 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
     restoreMatch(): void {
         this.setState({
-            redScoreBgColor: 'red',
+            redScoreBgColor: CORNER_RED,
             redScoreColor: this.whiteColor,
-            blueScoreBgColor: 'blue',
+            blueScoreBgColor: CORNER_BLUE,
             blueScoreColor: this.whiteColor,
         });
         this.stopTimer();
@@ -981,9 +990,9 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                         this.setState({
                             iconWinRed: true,
                             iconWinBlue: false,
-                            redScoreBgColor: 'red',
+                            redScoreBgColor: CORNER_RED,
                             redScoreColor: this.whiteColor,
-                            blueScoreBgColor: 'blue',
+                            blueScoreBgColor: CORNER_BLUE,
                             blueScoreColor: this.whiteColor,
                         });
                     }
@@ -995,7 +1004,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         this.setState({
             showModalConfirm: true,
             confirmTitle: "<i class='fa-solid fa-clipboard-check'></i> Xác nhận kết quả <b>THẮNG</b>",
-            confirmBody: "<h3 style='color: red'><i class='fa-solid fa-hand-back-fist'></i> " + convertWinLoseFormat(this.match.fighters.redFighter.name) + "</h3><h3 style='color: red'>" + this.match.fighters.redFighter.code + "</h3>",
+            confirmBody: `<h3 style='color: ${CORNER_RED}'><i class='fa-solid fa-hand-back-fist'></i> ` + convertWinLoseFormat(this.match.fighters.redFighter.name) + `</h3><h3 style='color: ${CORNER_RED}'>` + this.match.fighters.redFighter.code + "</h3>",
             confirmWinnerColor: 'red'
         });
     }
@@ -1021,9 +1030,9 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                         this.setState({
                             iconWinBlue: true,
                             iconWinRed: false,
-                            redScoreBgColor: 'red',
+                            redScoreBgColor: CORNER_RED,
                             redScoreColor: this.whiteColor,
-                            blueScoreBgColor: 'blue',
+                            blueScoreBgColor: CORNER_BLUE,
                             blueScoreColor: this.whiteColor,
                         });
                     }
@@ -1035,7 +1044,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         this.setState({
             showModalConfirm: true,
             confirmTitle: "<i class='fa-solid fa-clipboard-check'></i> Xác nhận kết quả <b>THẮNG</b>",
-            confirmBody: "<h3 style='color: blue'><i class='fa-solid fa-hand-back-fist'></i> " + convertWinLoseFormat(this.match.fighters.blueFighter.name) + "</h3><h3 style='color: blue'>" + this.match.fighters.blueFighter.code + "</h3>",
+            confirmBody: `<h3 style='color: ${CORNER_BLUE}'><i class='fa-solid fa-hand-back-fist'></i> ` + convertWinLoseFormat(this.match.fighters.blueFighter.name) + `</h3><h3 style='color: ${CORNER_BLUE}'>` + this.match.fighters.blueFighter.code + "</h3>",
             confirmWinnerColor: 'blue'
         });
     }
@@ -1386,13 +1395,13 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
         if (this.match.match.win === "red") {
             this.setState(prevState => ({
-                redScoreBgColor: prevState.redScoreBgColor === 'red' ? this.bodyBgColor : 'red',
-                redScoreColor: prevState.redScoreBgColor === 'red' ? 'red' : this.whiteColor,
+                redScoreBgColor: prevState.redScoreBgColor === CORNER_RED ? this.bodyBgColor : CORNER_RED,
+                redScoreColor: prevState.redScoreBgColor === CORNER_RED ? CORNER_RED : this.whiteColor,
             }));
         } else if (this.match.match.win === "blue") {
             this.setState(prevState => ({
-                blueScoreBgColor: prevState.blueScoreBgColor === 'blue' ? this.bodyBgColor : 'blue',
-                blueScoreColor: prevState.blueScoreBgColor === 'blue' ? 'blue' : this.whiteColor,
+                blueScoreBgColor: prevState.blueScoreBgColor === CORNER_BLUE ? this.bodyBgColor : CORNER_BLUE,
+                blueScoreColor: prevState.blueScoreBgColor === CORNER_BLUE ? CORNER_BLUE : this.whiteColor,
             }));
         }
     }
@@ -1509,17 +1518,110 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                 <div className="flex-1 flex">
                     <div
                         className="flex-1 flex items-center justify-center text-[4vh] font-bold border-r border-slate-200"
-                        style={{ backgroundColor: score?.redBg || 'white', color: score?.redColor || '#dc2626' }}
+                        style={{ backgroundColor: score?.redBg || 'white', color: score?.redColor || CORNER_RED }}
                     >
                         <span id={`red-score-${i}`}>{score?.redScore || 0}</span>
                     </div>
                     <div
                         className="flex-1 flex items-center justify-center text-[4vh] font-bold"
-                        style={{ backgroundColor: score?.blueBg || 'white', color: score?.blueColor || '#2563eb' }}
+                        style={{ backgroundColor: score?.blueBg || 'white', color: score?.blueColor || CORNER_BLUE }}
                     >
                         <span id={`blue-score-${i}`}>{score?.blueScore || 0}</span>
                     </div>
                 </div>
+            </div>
+        );
+    }
+
+    /**
+     * Ten VDV + don vi trong khung tren. Moi dong luon la MOT dong, dai qua thi
+     * FitText tu co chu lai (giong trang giam sat thi quyen) — chieu cao vi the
+     * co dinh, ten dai hay may chieu 4:3 cung khong day hang canh cao ra khoi
+     * khung hay chui xuong duoi nut don chan / co o goc.
+     *
+     * Bam vao khung ten la xu thang (co hop xac nhan) ma truoc day khong co dau
+     * hieu gi: ro chuot vao vung ten thi vung do sang len va hien goi y. Ben da
+     * co cup thi khong hien goi y — cho do dang de cup.
+     */
+    renderFighterName(name: string, code: string, side: 'red' | 'blue', showWinHint: boolean): React.ReactNode {
+        const { isPrioritizeUnitName } = this.state;
+        return (
+            <div className="group flex-1 min-h-0 self-stretch mx-[0.8vh] px-[1.5vh] flex flex-col justify-center rounded-xl transition-colors hover:bg-white/70">
+                {showWinHint && (
+                    <div className="absolute top-[1vh] left-1/2 -translate-x-1/2 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity
+                        bg-white border border-slate-200 shadow-sm rounded-full px-[1vh] py-[0.3vh] text-[1.4vh] font-semibold text-slate-600 whitespace-nowrap">
+                        <i className="fa-solid fa-trophy text-amber-500 mr-[0.5vh]"></i>Bấm để xử thắng
+                    </div>
+                )}
+                <FitText
+                    maxVh={isPrioritizeUnitName ? 3.5 : 5}
+                    minVh={1.6}
+                    className="text-center"
+                    innerClassName="font-bold text-slate-800 leading-tight"
+                >
+                    <span id={`${side}-fighter`}>{name}</span>
+                </FitText>
+                {code && (
+                    <FitText
+                        maxVh={isPrioritizeUnitName ? 5 : 3.5}
+                        minVh={1.4}
+                        className="text-center"
+                        innerClassName="font-semibold text-slate-600 leading-tight"
+                    >
+                        <span id={`${side}-code`}>{code}</span>
+                    </FitText>
+                )}
+            </div>
+        );
+    }
+
+    /**
+     * Mot o dem duoi ten VDV (nhac nho / canh cao / nga / bien). Bam = +1,
+     * dai mong o day = -1 (an/hien the nao: xem `.subtract-btn` trong style.css).
+     * So khac 0 thi to vang de nguoi truc lan khan gia thay ngay — vang chu
+     * khong do/xanh de khoi lan voi mau goc.
+     * Co chu theo vh nhu phan con lai cua man hinh, de len may chieu van doc duoc.
+     */
+    renderCautionBox(label: string, id: string, value: number, onIncrease: () => void, onDecrease: () => void): React.ReactNode {
+        const active = value > 0;
+        return (
+            <div
+                className={`group flex-1 min-w-0 max-w-[11vh] border rounded-lg shadow-sm p-[0.5vh] text-center cursor-pointer transition-colors overflow-hidden relative ${
+                    active
+                        ? 'bg-amber-300 border-amber-400 text-slate-900 hover:bg-amber-400'
+                        : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-100'
+                }`}
+                onClick={onIncrease}
+            >
+                <div className={`text-[1.5vh] leading-tight truncate ${active ? 'text-amber-900' : 'text-slate-500'}`}>{label}</div>
+                <div className="text-[3.4vh] font-bold leading-tight" id={id}>{value}</div>
+                <div
+                    className="subtract-btn absolute bottom-0 left-1 right-1 h-2.5 bg-black/10 hover:bg-black/20 rounded-t-lg transition-colors"
+                    onClick={(e) => { e.stopPropagation(); onDecrease(); }}
+                    title={`Trừ 1 ${label.toLowerCase()}`}
+                ></div>
+            </div>
+        );
+    }
+
+    /**
+     * Nut "Don chan" o goc trong cua khung ten. Truoc chi co icon va tooltip —
+     * man cam ung khong hien tooltip, khan gia cung khong biet o xanh la gi —
+     * nen ghi chu ngay canh icon.
+     */
+    renderLegStrikeButton(active: boolean, src: string, id: string, positionClass: string, onToggle: () => void): React.ReactNode {
+        return (
+            <div
+                className={`absolute top-[0.8vh] ${positionClass} cursor-pointer flex items-center gap-[0.5vh] px-[0.8vh] py-[0.6vh] rounded-xl transition-all duration-300 border-2 ${
+                    active
+                        ? 'bg-emerald-500 border-emerald-300 text-white shadow-[0_0_15px_rgba(16,185,129,0.6)] scale-110'
+                        : 'bg-white border-slate-300 text-slate-700 opacity-60 hover:opacity-100'
+                }`}
+                onClick={(e) => { e.stopPropagation(); onToggle(); }}
+                title="Đòn chân"
+            >
+                <img className="h-[3.3vh]" id={id} src={src} alt="leg strike" />
+                <span className="text-[1.5vh] font-semibold leading-none whitespace-nowrap">Đòn chân</span>
             </div>
         );
     }
@@ -1548,7 +1650,6 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             showRedCaution, showBlueCaution,
             showInternetStatus,
             isShowFiveReferee,
-            isPrioritizeUnitName,
             showQuickMenu,
             showModalFighterInfo,
             showHelpModal
@@ -1603,16 +1704,16 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                         {/* Skeleton Top Section */}
                         <div className="flex items-stretch" style={{ height: '35%' }}>
                             {/* Left Fighter Skeleton */}
-                            <div className="bg-slate-400 flex flex-col justify-center items-center relative" style={{ width: '35%' }}>
-                                <div className="absolute top-2 left-2 h-10 w-14 bg-slate-500 rounded"></div>
-                                <div className="absolute top-2 right-2 h-10 w-10 bg-slate-500 rounded"></div>
+                            <div className="bg-slate-200 flex flex-col justify-center items-center relative" style={{ width: '35%' }}>
+                                <div className="absolute top-2 left-2 h-10 w-14 bg-slate-300 rounded"></div>
+                                <div className="absolute top-2 right-2 h-10 w-10 bg-slate-300 rounded"></div>
                                 <div className="text-center">
-                                    <div className="h-10 w-48 bg-slate-500 rounded mb-3 mx-auto"></div>
-                                    <div className="h-6 w-32 bg-slate-500 rounded mx-auto"></div>
+                                    <div className="h-10 w-48 bg-slate-300 rounded mb-3 mx-auto"></div>
+                                    <div className="h-6 w-32 bg-slate-300 rounded mx-auto"></div>
                                 </div>
                                 <div className="absolute bottom-2 w-full px-2 flex justify-center gap-2">
                                     {[1, 2, 3, 4].map(i => (
-                                        <div key={i} className="flex-1 max-w-[80px] h-16 bg-slate-500 rounded-lg"></div>
+                                        <div key={i} className="flex-1 max-w-[80px] h-16 bg-slate-300 rounded-lg"></div>
                                     ))}
                                 </div>
                             </div>
@@ -1627,16 +1728,16 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                                 <div className="h-6 w-24 bg-slate-300 rounded"></div>
                             </div>
                             {/* Right Fighter Skeleton */}
-                            <div className="bg-slate-400 flex flex-col justify-center items-center relative" style={{ width: '35%' }}>
-                                <div className="absolute top-2 left-2 h-10 w-14 bg-slate-500 rounded"></div>
-                                <div className="absolute top-2 right-2 h-10 w-10 bg-slate-500 rounded"></div>
+                            <div className="bg-slate-200 flex flex-col justify-center items-center relative" style={{ width: '35%' }}>
+                                <div className="absolute top-2 left-2 h-10 w-14 bg-slate-300 rounded"></div>
+                                <div className="absolute top-2 right-2 h-10 w-10 bg-slate-300 rounded"></div>
                                 <div className="text-center">
-                                    <div className="h-10 w-48 bg-slate-500 rounded mb-3 mx-auto"></div>
-                                    <div className="h-6 w-32 bg-slate-500 rounded mx-auto"></div>
+                                    <div className="h-10 w-48 bg-slate-300 rounded mb-3 mx-auto"></div>
+                                    <div className="h-6 w-32 bg-slate-300 rounded mx-auto"></div>
                                 </div>
                                 <div className="absolute bottom-2 w-full px-2 flex justify-center gap-2">
                                     {[1, 2, 3, 4].map(i => (
-                                        <div key={i} className="flex-1 max-w-[80px] h-16 bg-slate-500 rounded-lg"></div>
+                                        <div key={i} className="flex-1 max-w-[80px] h-16 bg-slate-300 rounded-lg"></div>
                                     ))}
                                 </div>
                             </div>
@@ -1662,7 +1763,11 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                 )}
 
                 {/* Header - Tournament Info */}
-                <div className="bg-white border-b border-slate-200 text-slate-800 py-2 px-4 flex items-center justify-between relative" style={{ minHeight: '7%' }}>
+                {/* Luoi 3 cot: hai cot ben chia deu nen ten giai nam giua man hinh,
+                    nhung moi cot ben khong hep hon noi dung cua no — man hep (may
+                    chieu 4:3) thi ten giai tu co lai thay vi bi "Sân A" / "Chung Kết"
+                    de len nhu khi con canh giua bang absolute + px-[15%] */}
+                <div className="bg-white border-b border-slate-200 text-slate-800 py-2 px-4 grid grid-cols-[minmax(max-content,1fr)_minmax(0,5fr)_minmax(max-content,1fr)] items-center gap-4 relative" style={{ minHeight: '7%' }}>
                     <div className="flex items-center gap-3 flex-shrink-0 z-10">
                         {/* Connection Status Dot */}
                         <span 
@@ -1680,8 +1785,8 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                         </Link>
                         <span className="bg-slate-200 px-4 py-1.5 rounded font-bold text-base" id="arena-name">{arenaName}</span>
                     </div>
-                    {/* Tournament Name - canh giua man hinh bang absolute */}
-                    <div className="absolute inset-0 flex items-center justify-center px-[15%] pointer-events-none" id="tournamentName">
+                    {/* Tournament Name */}
+                    <div className="min-w-0 flex items-center justify-center" id="tournamentName">
                         <FitText
                             maxVh={4.5}
                             minVh={1.6}
@@ -1692,7 +1797,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                             {processedTournamentName}
                         </FitText>
                     </div>
-                    <div className="flex items-center gap-3 flex-shrink-0 z-10">
+                    <div className="flex items-center gap-3 flex-shrink-0 justify-self-end z-10">
                         <span className={`font-bold text-base px-3 py-1.5 rounded ${matchType?.toLowerCase().includes('chung kết') ? 'bg-yellow-400 text-yellow-900' : matchType?.toLowerCase().includes('bán kết') ? 'bg-orange-400 text-orange-900' : ''}`} id="match-type">{matchType}</span>
                         <span className="font-semibold text-base" id="match-category">{matchCategory}</span>
 
@@ -1838,55 +1943,31 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                     {/* Top Section - Fighter Info & Timer */}
                     <div className="flex items-stretch" style={{ height: '35%' }}>
                         {/* Red Fighter */}
-                        <div className="bg-gradient-to-br from-red-500 to-red-600 flex flex-col justify-start items-center relative cursor-pointer pt-4" style={{ width: '35%' }} onClick={this.redWin}>
+                        {/* Khung ten + canh cao de nen trung tinh: mau goc do/xanh
+                            da co o diem lon ngay ben duoi, to them chi lam man hinh nang */}
+                        <div className="bg-gradient-to-b from-slate-50 to-slate-200 border-r border-slate-300 flex flex-col justify-start items-center relative cursor-pointer pt-[1.8vh]" style={{ width: '35%' }} onClick={this.redWin}>
+                            {/* Co, cup, nut don chan deu co theo vh nhu ten VDV:
+                                de px thi man thap (may chieu 720p) nut lon hon khoang
+                                trong phia tren ten va de len chu */}
                             {showRedFlag && (
-                                <div className="absolute top-2 left-2">
-                                    <img className="h-12 rounded shadow-lg" src={require('../assets/flag/' + this.countryRed + '.jpg')} alt="red flag" />
+                                <div className="absolute top-[0.8vh] left-[0.8vh]">
+                                    <img className="h-[4.5vh] rounded shadow-lg" src={cornerFlagSrc(this.countryRed, 'red')} alt="red flag" />
                                 </div>
                             )}
-                            <div 
-                                className={`absolute top-2 right-2 cursor-pointer p-2 rounded-xl transition-all duration-300 border-2 ${
-                                    redLegStrikeActive 
-                                        ? 'bg-emerald-500 border-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.6)] scale-110' 
-                                        : 'bg-slate-700/60 border-slate-500/50 opacity-60 hover:opacity-100'
-                                }`}
-                                onClick={(e) => { e.stopPropagation(); this.legStirkeRed(); }}
-                                title="Đòn chân"
-                            >
-                                <img className="h-8" id="red-leg-strike" src={redLegStrikeSrc} alt="leg strike" />
-                            </div>
+                            {this.renderLegStrikeButton(redLegStrikeActive, redLegStrikeSrc, 'red-leg-strike', 'right-[0.8vh]', this.legStirkeRed)}
                             {iconWinRed && (
-                                <div className="absolute top-2 left-1/2 -translate-x-1/2">
-                                    <i className="fa-solid fa-trophy text-yellow-300 text-4xl drop-shadow-lg animate-pulse"></i>
+                                <div className="absolute top-[0.8vh] left-1/2 -translate-x-1/2">
+                                    <i className="fa-solid fa-trophy text-amber-500 text-[3.6vh] leading-none drop-shadow-lg animate-pulse"></i>
                                 </div>
                             )}
-                            <div className="text-white text-center flex-1 flex flex-col justify-center">
-                                <div className={`font-bold drop-shadow-lg leading-tight ${isPrioritizeUnitName ? 'text-[3.5vh]' : 'text-[5vh]'}`} id="red-fighter">{redFighterName}</div>
-                                <div className={`font-semibold opacity-95 ${isPrioritizeUnitName ? 'text-[5vh]' : 'text-[3.5vh]'}`} id="red-code">{redCode}</div>
-                            </div>
+                            {this.renderFighterName(redFighterName, redCode, 'red', !iconWinRed)}
                             {/* Cautions */}
                             {showRedCaution && (
-                                <div className="w-full px-2 pb-2 flex justify-center gap-2" onClick={(e) => e.stopPropagation()}>
-                                    <div className="flex-1 max-w-[80px] bg-white/20 backdrop-blur-sm rounded-lg px-2 py-2 text-white text-center cursor-pointer hover:bg-white/40 transition-colors overflow-hidden relative" onClick={this.remindRedIncrease}>
-                                        <div className="text-xs truncate mb-0.5">Nhắc nhở</div>
-                                        <div className="text-2xl font-bold leading-tight" id="remind-red">{remindRed}</div>
-                                        <div className="subtract-btn absolute bottom-0 left-1 right-1 h-2.5 bg-white/40 hover:bg-white/60 rounded-t-lg transition-colors" onClick={(e) => { e.stopPropagation(); this.remindRedDecrease(); }}></div>
-                                    </div>
-                                    <div className="flex-1 max-w-[80px] bg-white/20 backdrop-blur-sm rounded-lg px-2 py-2 text-white text-center cursor-pointer hover:bg-white/40 transition-colors overflow-hidden relative" onClick={this.warningRedIncrease}>
-                                        <div className="text-xs truncate mb-0.5">Cảnh cáo</div>
-                                        <div className="text-2xl font-bold leading-tight" id="warning-red">{warningRed}</div>
-                                        <div className="subtract-btn absolute bottom-0 left-1 right-1 h-2.5 bg-white/40 hover:bg-white/60 rounded-t-lg transition-colors" onClick={(e) => { e.stopPropagation(); this.warningRedDecrease(); }}></div>
-                                    </div>
-                                    <div className="flex-1 max-w-[80px] bg-white/20 backdrop-blur-sm rounded-lg px-2 py-2 text-white text-center cursor-pointer hover:bg-white/40 transition-colors overflow-hidden relative" onClick={this.fallRedIncrease}>
-                                        <div className="text-xs truncate mb-0.5">Ngã</div>
-                                        <div className="text-2xl font-bold leading-tight" id="fall-red">{fallRed}</div>
-                                        <div className="subtract-btn absolute bottom-0 left-1 right-1 h-2.5 bg-white/40 hover:bg-white/60 rounded-t-lg transition-colors" onClick={(e) => { e.stopPropagation(); this.fallRedDecrease(); }}></div>
-                                    </div>
-                                    <div className="flex-1 max-w-[80px] bg-white/20 backdrop-blur-sm rounded-lg px-2 py-2 text-white text-center cursor-pointer hover:bg-white/40 transition-colors overflow-hidden relative" onClick={this.boundRedIncrease}>
-                                        <div className="text-xs truncate mb-0.5">Biên</div>
-                                        <div className="text-2xl font-bold leading-tight" id="bound-red">{boundRed}</div>
-                                        <div className="subtract-btn absolute bottom-0 left-1 right-1 h-2.5 bg-white/40 hover:bg-white/60 rounded-t-lg transition-colors" onClick={(e) => { e.stopPropagation(); this.boundRedDecrease(); }}></div>
-                                    </div>
+                                <div className="w-full px-[1vh] pb-[0.8vh] flex justify-center gap-[0.8vh]" onClick={(e) => e.stopPropagation()}>
+                                    {this.renderCautionBox('Nhắc nhở', 'remind-red', remindRed, this.remindRedIncrease, this.remindRedDecrease)}
+                                    {this.renderCautionBox('Cảnh cáo', 'warning-red', warningRed, this.warningRedIncrease, this.warningRedDecrease)}
+                                    {this.renderCautionBox('Ngã', 'fall-red', fallRed, this.fallRedIncrease, this.fallRedDecrease)}
+                                    {this.renderCautionBox('Biên', 'bound-red', boundRed, this.boundRedIncrease, this.boundRedDecrease)}
                                 </div>
                             )}
                         </div>
@@ -1928,7 +2009,9 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                                 className="rounded-2xl shadow-xl cursor-pointer transition-transform hover:scale-105 hover:z-10 px-4 py-1 relative"
                                 style={{ backgroundColor: timerBgColor || '#1e293b' }}
                             >
-                                <div className="text-[16vh] leading-none clock-face" id="match-time" style={{ color: getReadableTextColor(timerBgColor || '#1e293b') }}>
+                                {/* Co chu theo ca chieu ngang: man 4:3 cot giua chi rong
+                                    30% nen 16vh thi o dong ho lan sang khung ten hai ben */}
+                                <div className="text-[length:min(16vh,10vw)] leading-none clock-face" id="match-time" style={{ color: getReadableTextColor(timerBgColor || '#1e293b') }}>
                                     {matchTime}
                                 </div>
                             </div>
@@ -1937,55 +2020,26 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                         </div>
 
                         {/* Blue Fighter */}
-                        <div className="bg-gradient-to-br from-blue-500 to-blue-600 flex flex-col justify-start items-center relative cursor-pointer pt-4" style={{ width: '35%' }} onClick={this.blueWin}>
+                        <div className="bg-gradient-to-b from-slate-50 to-slate-200 border-l border-slate-300 flex flex-col justify-start items-center relative cursor-pointer pt-[1.8vh]" style={{ width: '35%' }} onClick={this.blueWin}>
                             {showBlueFlag && (
-                                <div className="absolute top-2 right-2">
-                                    <img className="h-12 rounded shadow-lg" src={require('../assets/flag/' + this.countryBlue + '.jpg')} alt="blue flag" />
+                                <div className="absolute top-[0.8vh] right-[0.8vh]">
+                                    <img className="h-[4.5vh] rounded shadow-lg" src={cornerFlagSrc(this.countryBlue, 'blue')} alt="blue flag" />
                                 </div>
                             )}
-                            <div 
-                                className={`absolute top-2 left-2 cursor-pointer p-2 rounded-xl transition-all duration-300 border-2 ${
-                                    blueLegStrikeActive 
-                                        ? 'bg-emerald-500 border-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.6)] scale-110' 
-                                        : 'bg-slate-700/60 border-slate-500/50 opacity-60 hover:opacity-100'
-                                }`}
-                                onClick={(e) => { e.stopPropagation(); this.legStirkeBlue(); }}
-                                title="Đòn chân"
-                            >
-                                <img className="h-8" id="blue-leg-strike" src={blueLegStrikeSrc} alt="leg strike" />
-                            </div>
+                            {this.renderLegStrikeButton(blueLegStrikeActive, blueLegStrikeSrc, 'blue-leg-strike', 'left-[0.8vh]', this.legStirkeBlue)}
                             {iconWinBlue && (
-                                <div className="absolute top-2 left-1/2 -translate-x-1/2">
-                                    <i className="fa-solid fa-trophy text-yellow-300 text-4xl drop-shadow-lg animate-pulse"></i>
+                                <div className="absolute top-[0.8vh] left-1/2 -translate-x-1/2">
+                                    <i className="fa-solid fa-trophy text-amber-500 text-[3.6vh] leading-none drop-shadow-lg animate-pulse"></i>
                                 </div>
                             )}
-                            <div className="text-white text-center flex-1 flex flex-col justify-center">
-                                <div className={`font-bold drop-shadow-lg leading-tight ${isPrioritizeUnitName ? 'text-[3.5vh]' : 'text-[5vh]'}`} id="blue-fighter">{blueFighterName}</div>
-                                <div className={`font-semibold opacity-95 ${isPrioritizeUnitName ? 'text-[5vh]' : 'text-[3.5vh]'}`} id="blue-code">{blueCode}</div>
-                            </div>
+                            {this.renderFighterName(blueFighterName, blueCode, 'blue', !iconWinBlue)}
                             {/* Cautions */}
                             {showBlueCaution && (
-                                <div className="w-full px-2 pb-2 flex justify-center gap-2" onClick={(e) => e.stopPropagation()}>
-                                    <div className="flex-1 max-w-[80px] bg-white/20 backdrop-blur-sm rounded-lg px-2 py-2 text-white text-center cursor-pointer hover:bg-white/40 transition-colors overflow-hidden relative" onClick={this.remindBlueIncrease}>
-                                        <div className="text-xs truncate mb-0.5">Nhắc nhở</div>
-                                        <div className="text-2xl font-bold leading-tight" id="remind-blue">{remindBlue}</div>
-                                        <div className="subtract-btn absolute bottom-0 left-1 right-1 h-2.5 bg-white/40 hover:bg-white/60 rounded-t-lg transition-colors" onClick={(e) => { e.stopPropagation(); this.remindBlueDecrease(); }}></div>
-                                    </div>
-                                    <div className="flex-1 max-w-[80px] bg-white/20 backdrop-blur-sm rounded-lg px-2 py-2 text-white text-center cursor-pointer hover:bg-white/40 transition-colors overflow-hidden relative" onClick={this.warningBlueIncrease}>
-                                        <div className="text-xs truncate mb-0.5">Cảnh cáo</div>
-                                        <div className="text-2xl font-bold leading-tight" id="warning-blue">{warningBlue}</div>
-                                        <div className="subtract-btn absolute bottom-0 left-1 right-1 h-2.5 bg-white/40 hover:bg-white/60 rounded-t-lg transition-colors" onClick={(e) => { e.stopPropagation(); this.warningBlueDecrease(); }}></div>
-                                    </div>
-                                    <div className="flex-1 max-w-[80px] bg-white/20 backdrop-blur-sm rounded-lg px-2 py-2 text-white text-center cursor-pointer hover:bg-white/40 transition-colors overflow-hidden relative" onClick={this.fallBlueIncrease}>
-                                        <div className="text-xs truncate mb-0.5">Ngã</div>
-                                        <div className="text-2xl font-bold leading-tight" id="fall-blue">{fallBlue}</div>
-                                        <div className="subtract-btn absolute bottom-0 left-1 right-1 h-2.5 bg-white/40 hover:bg-white/60 rounded-t-lg transition-colors" onClick={(e) => { e.stopPropagation(); this.fallBlueDecrease(); }}></div>
-                                    </div>
-                                    <div className="flex-1 max-w-[80px] bg-white/20 backdrop-blur-sm rounded-lg px-2 py-2 text-white text-center cursor-pointer hover:bg-white/40 transition-colors overflow-hidden relative" onClick={this.boundBlueIncrease}>
-                                        <div className="text-xs truncate mb-0.5">Biên</div>
-                                        <div className="text-2xl font-bold leading-tight" id="bound-blue">{boundBlue}</div>
-                                        <div className="subtract-btn absolute bottom-0 left-1 right-1 h-2.5 bg-white/40 hover:bg-white/60 rounded-t-lg transition-colors" onClick={(e) => { e.stopPropagation(); this.boundBlueDecrease(); }}></div>
-                                    </div>
+                                <div className="w-full px-[1vh] pb-[0.8vh] flex justify-center gap-[0.8vh]" onClick={(e) => e.stopPropagation()}>
+                                    {this.renderCautionBox('Nhắc nhở', 'remind-blue', remindBlue, this.remindBlueIncrease, this.remindBlueDecrease)}
+                                    {this.renderCautionBox('Cảnh cáo', 'warning-blue', warningBlue, this.warningBlueIncrease, this.warningBlueDecrease)}
+                                    {this.renderCautionBox('Ngã', 'fall-blue', fallBlue, this.fallBlueIncrease, this.fallBlueDecrease)}
+                                    {this.renderCautionBox('Biên', 'bound-blue', boundBlue, this.boundBlueIncrease, this.boundBlueDecrease)}
                                 </div>
                             )}
                         </div>
@@ -1994,13 +2048,19 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                     {/* Bottom Section - Scores */}
                     <div className="flex-1 flex items-stretch" style={{ height: '65%' }}>
                         {/* Red Score */}
-                        <div 
-                            className="flex-1 flex flex-col justify-center items-center relative cursor-pointer transition-all"
-                            style={{ backgroundColor: redScoreBgColor || '#dc2626', color: redScoreColor || 'white' }}
+                        <div
+                            className="group flex-1 flex flex-col justify-center items-center relative cursor-pointer transition-all"
+                            style={{ backgroundColor: redScoreBgColor || CORNER_RED, color: redScoreColor || 'white' }}
                             onClick={this.redAddition}
                         >
-                            <div className="text-[45vh] font-bold leading-none drop-shadow-2xl" id="red-score">{redScore}</div>
-                            <div className="subtract-btn absolute inset-x-0 bottom-0 h-[15%] cursor-pointer bg-black/30" onClick={(e) => { e.stopPropagation(); this.redSubtraction(); }}></div>
+                            <div className="text-[45vh] font-bold leading-none" id="red-score">{redScore}</div>
+                            <div
+                                className="subtract-btn absolute inset-x-0 bottom-0 h-[15%] cursor-pointer bg-black/30 flex items-center justify-center text-white text-[4vh]"
+                                onClick={(e) => { e.stopPropagation(); this.redSubtraction(); }}
+                                title="Trừ 1 điểm"
+                            >
+                                <i className="fa fa-minus"></i>
+                            </div>
                         </div>
 
                         {/* Referee Scores */}
@@ -2010,13 +2070,19 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                         </div>
 
                         {/* Blue Score */}
-                        <div 
-                            className="flex-1 flex flex-col justify-center items-center relative cursor-pointer transition-all"
-                            style={{ backgroundColor: blueScoreBgColor || '#2563eb', color: blueScoreColor || 'white' }}
+                        <div
+                            className="group flex-1 flex flex-col justify-center items-center relative cursor-pointer transition-all"
+                            style={{ backgroundColor: blueScoreBgColor || CORNER_BLUE, color: blueScoreColor || 'white' }}
                             onClick={this.blueAddition}
                         >
-                            <div className="text-[45vh] font-bold leading-none drop-shadow-2xl" id="blue-score">{blueScore}</div>
-                            <div className="subtract-btn absolute inset-x-0 bottom-0 h-[15%] cursor-pointer bg-black/30" onClick={(e) => { e.stopPropagation(); this.blueSubtraction(); }}></div>
+                            <div className="text-[45vh] font-bold leading-none" id="blue-score">{blueScore}</div>
+                            <div
+                                className="subtract-btn absolute inset-x-0 bottom-0 h-[15%] cursor-pointer bg-black/30 flex items-center justify-center text-white text-[4vh]"
+                                onClick={(e) => { e.stopPropagation(); this.blueSubtraction(); }}
+                                title="Trừ 1 điểm"
+                            >
+                                <i className="fa fa-minus"></i>
+                            </div>
                         </div>
                     </div>
                 </div>

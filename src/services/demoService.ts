@@ -16,7 +16,7 @@
  * Cai gia: **mot trong 99 dau so** cua kho ma — nhung chi tra khi that su can.
  * Xem `ensureDemoCodesOnDemand`.
  */
-import { ref, get, set, update, child, push } from 'firebase/database';
+import { ref, get, set, update, child, push } from '../firebaseDb';
 import { database } from '../firebase';
 import { DEFAULT_SETTING } from '../constants/settings';
 import type { TournamentId } from '../types';

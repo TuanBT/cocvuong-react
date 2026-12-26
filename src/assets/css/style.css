@@ -48,12 +48,26 @@ html {
     font-weight: bolder;
 }
 
-/* Giam sat doi khang - dai tru diem chi hien khi ro chuot vao */
+/* Giam sat doi khang - dai tru diem. Man nay con dung de trinh chieu nen dai
+   an khi khong ai dung toi; chuot nam tren o chua no (.group) thi hien mo de
+   nguoi cham biet cho bam, chuot vao chinh dai thi hien ro. */
 .subtract-btn {
     opacity: 0;
     transition: opacity 0.2s ease-in-out;
 }
 
-.subtract-btn:hover {
+.group:hover > .subtract-btn {
+    opacity: 0.6;
+}
+
+.subtract-btn:hover,
+.group > .subtract-btn:hover {
     opacity: 1;
+}
+
+/* Man cam ung khong "ro chuot" duoc: an thi khong ai biet co dai nay, nen hien san */
+@media (hover: none) {
+    .subtract-btn {
+        opacity: 1;
+    }
 }

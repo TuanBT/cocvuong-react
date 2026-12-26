@@ -72,7 +72,7 @@ việc khác nghĩa hẳn thì giữa giải không ai biết tiếng vừa rồ
 notification: không mở app thì không thấy đơn, và đó là giới hạn thật.
 
 **Giám định không đi qua tầng nào cả.** Ở `/gd` họ gõ **đúng 2 số của giải**,
-chạm chọn sân và số giám định của mình, rồi màn chấm điểm tự đọc phiên từ
+chạm chọn môn, sân và số giám định của mình, rồi màn chấm điểm tự đọc phiên từ
 `codeSession`:
 
 ```

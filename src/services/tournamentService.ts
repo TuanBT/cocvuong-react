@@ -16,7 +16,7 @@
  *
  * Doi lai: mat phep kiem "chi muc co lien mach khong" — xem `readTournamentIndex`.
  */
-import { ref, get, set, update, remove, child, push, onValue, off } from 'firebase/database';
+import { ref, get, set, update, remove, child, push, onValue, off } from '../firebaseDb';
 import { database } from '../firebase';
 import { DEFAULT_SETTING } from '../constants/settings';
 import { revokeTournamentCodes } from './accessCodeService';

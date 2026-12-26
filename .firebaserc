@@ -1,7 +1,6 @@
 {
   "projects": {
     "default": "cocvuong-se60824",
-    "prod": "cocvuong-se60824",
-    "dev": "fvc-score"
+    "prod": "cocvuong-se60824"
   }
 }

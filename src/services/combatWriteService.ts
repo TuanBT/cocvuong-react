@@ -15,7 +15,7 @@
  *   · Cộng dồn (điểm) phải đi qua `runTransaction`, không đọc-sửa-ghi.
  */
 
-import { Database, ref, runTransaction } from 'firebase/database';
+import { Database, ref, runTransaction } from '../firebaseDb';
 import { getModes } from '../utils/helpers';
 import { smartSet, smartUpdate } from './offlineService';
 import { CombatMatch, Fighter, RefereeScore, TournamentId } from '../types';

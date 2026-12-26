@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import MenuConfirm from '../ui/MenuConfirm';
 import StatusDot from '../ui/StatusDot';
 
 export interface RefereeHeaderChip {
@@ -22,7 +23,7 @@ interface RefereeHeaderProps {
   tournamentName?: string;
   /** Nhan do cua ban cham nhanh — tuyet doi khong de ai nham voi giai that */
   isDemo?: boolean;
-  /** Thoat phien / doi vai tro */
+  /** Thoat phien / doi vai tro — thanh nay tu hoi lai mot cau truoc khi goi */
   onExit?: () => void;
   onOpenShortcuts: () => void;
   onOpenHelp: () => void;
@@ -46,6 +47,7 @@ const RefereeHeader: React.FC<RefereeHeaderProps> = ({
   onOpenHelp,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [askingExit, setAskingExit] = useState(false);
 
   return (
     <header className="bg-white shadow-sm px-3 py-2 flex-shrink-0 border-b border-slate-200">
@@ -105,7 +107,7 @@ const RefereeHeader: React.FC<RefereeHeaderProps> = ({
                   {onExit && (
                     <button
                       type="button"
-                      onClick={() => { setMenuOpen(false); onExit(); }}
+                      onClick={() => { setMenuOpen(false); setAskingExit(true); }}
                       className="w-full px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50
                         flex items-center gap-2 transition-colors border-t border-slate-100"
                     >
@@ -137,6 +139,17 @@ const RefereeHeader: React.FC<RefereeHeaderProps> = ({
           <i className="fa-solid fa-triangle-exclamation mr-1" aria-hidden="true" />
           Không có kết nối - Không thể chấm điểm
         </p>
+      )}
+
+      {askingExit && onExit && (
+        <MenuConfirm
+          title="Thoát bàn chấm?"
+          message="Bạn có chắc muốn thoát không? Muốn chấm tiếp thì phải gõ lại số của giải và chọn lại chỗ ngồi."
+          confirmLabel="Thoát"
+          cancelLabel="Ở lại"
+          onConfirm={() => { setAskingExit(false); onExit(); }}
+          onCancel={() => setAskingExit(false)}
+        />
       )}
     </header>
   );

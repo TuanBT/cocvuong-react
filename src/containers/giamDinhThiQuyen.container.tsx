@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { database } from '../firebase';
-import { ref, get, update, child, onValue, off, DatabaseReference, Database } from "firebase/database";
+import { ref, get, update, child, onValue, off, DatabaseReference, Database } from "../firebaseDb";
 import { toast } from 'react-toastify';
 
 // Import Martial Write Service (logic ghi thi quyền — dùng chung với bộ test e2e)
@@ -550,7 +550,7 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
           </div>
         </ShortcutModal>
 
-        <Toast autoClose={800} />
+        <Toast autoClose={800} passThrough />
       </div>
     );
   }

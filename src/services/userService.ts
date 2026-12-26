@@ -8,7 +8,7 @@
  * Chinh nguoi dung ghi dong cua ho luc dang nhap (rules: `auth.uid === $uid`),
  * admin doc ca nhanh. Khong co duong nao ghi ho so nguoi khac.
  */
-import { ref, update, get, child } from 'firebase/database';
+import { ref, update, get, child } from '../firebaseDb';
 import { database } from '../firebase';
 
 export interface UserProfile {

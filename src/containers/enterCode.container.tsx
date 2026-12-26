@@ -4,7 +4,7 @@ import logo from '../assets/img/logo.png';
 import { Button, NumericKeypad, Toast } from '../components/ui';
 import { ensureAnonymous } from '../services/authService';
 import {
-  CodeError, CodeSlot, OpenPosition, PREFIX_LENGTH,
+  ArenaKind, CodeError, CodeSlot, OpenPosition, PREFIX_LENGTH,
   arenaName, cacheSession, claimCode, getCachedSession, getCode, kindName,
   positionLabel, positionsForPrefix, refreshPosition, resolveRefereeSession,
   slotString, spacedCode,
@@ -26,12 +26,34 @@ interface Picking {
   t: TournamentId;
   tournamentName: string;
   positions: OpenPosition[];
-  /** Giai mot san thi dat san luon, khong hoi thua mot cau */
+  /** Hoi dau tien. Giai mot mon thi dat luon, khong hoi thua mot cau */
+  kind: ArenaKind | null;
+  /** Mon do chi co mot san thi dat san luon, khong hoi thua mot cau */
   arena: number | null;
-  /** Da chon vi tri — chi con cau "hom nay cham gi" neu o do co ca hai mon */
-  chosen: OpenPosition | null;
   /** Cham vao o dang co may khac cam: bao ngay tai cho, khong day ra man khac */
   blocked: string;
+}
+
+/** Nhung mon giai nay co that, doi khang truoc */
+function kindsOf(positions: OpenPosition[]): ArenaKind[] {
+  return (['combat', 'martial'] as ArenaKind[]).filter((kind) =>
+    positions.some((p) => p.slots.some((s) => s.kind === kind))
+  );
+}
+
+/** Nhung o cham duoc mon nay — 5 GD doi khang / 3 GD thi quyen thi khac nhau */
+function positionsOfKind(positions: OpenPosition[], kind: ArenaKind | null): OpenPosition[] {
+  return positions.filter((p) => p.slots.some((s) => s.kind === kind));
+}
+
+function arenasOf(positions: OpenPosition[]): number[] {
+  return [...new Set(positions.map((p) => p.a))].sort();
+}
+
+/** San dat san khi mon do chi co mot san; con lai de giam dinh cham */
+function onlyArena(positions: OpenPosition[], kind: ArenaKind | null): number | null {
+  const arenas = arenasOf(positionsOfKind(positions, kind));
+  return arenas.length === 1 ? arenas[0] : null;
 }
 
 interface EnterCodeContainerState {
@@ -48,9 +70,9 @@ interface EnterCodeContainerState {
 /**
  * Trang `/gd` — man hinh duy nhat cua giam dinh.
  *
- * **Giam dinh chi go DUNG 2 SO**: so cua giai. San va vi tri thi ho cham vao
- * man hinh — mot cai bam thi khong go nham duoc, con mot chu so go nham thi
- * roi thang sang ban ben canh ma khong ai biet.
+ * **Giam dinh chi go DUNG 2 SO**: so cua giai. Mon, san roi vi tri (dung thu
+ * tu do) thi ho cham vao man hinh — mot cai bam thi khong go nham duoc, con
+ * mot chu so go nham thi roi thang sang ban ben canh ma khong ai biet.
  *
  * Ma 4 so `[2 so cua giai][san][vi tri]` van la thu that su mo cua o duoi:
  * bam xong, app ghep du 4 so roi claim y het nhu cu. Cai bo di la viec bat
@@ -173,7 +195,8 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
         return;
       }
 
-      const arenas = [...new Set(positions.map((p) => p.a))];
+      const kinds = kindsOf(positions);
+      const kind = kinds.length === 1 ? kinds[0] : null;
       this.setState({
         phase: 'pick',
         busy: false,
@@ -183,9 +206,8 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
           t: holder.tKey,
           tournamentName,
           positions,
-          // Giai mot san thi dat san luon, khong hoi thua mot cau
-          arena: arenas.length === 1 ? arenas[0] : null,
-          chosen: null,
+          kind,
+          arena: onlyArena(positions, kind),
           blocked: '',
         },
       });
@@ -199,6 +221,11 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
   patch(next: Partial<Picking>) {
     this.setState((prev) => (prev.picking ? { picking: { ...prev.picking, ...next } } : null));
   }
+
+  chooseKind = (kind: ArenaKind) => {
+    const { picking } = this.state;
+    if (picking) this.patch({ kind, arena: onlyArena(picking.positions, kind), blocked: '' });
+  };
 
   chooseArena = (a: number) => this.patch({ arena: a, blocked: '' });
 
@@ -237,19 +264,21 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
     this.take(pos);
   };
 
-  /** Mot mon thi vao thang; hai mon thi con dung mot cau hoi nua */
+  /** Mon da chon tu dau, nen cham vi tri la vao thang */
   take(pos: OpenPosition) {
-    if (pos.slots.length > 1) {
-      this.patch({ chosen: pos, blocked: '' });
+    const { picking } = this.state;
+    if (!picking || !picking.kind) return;
+
+    // O vua doc lai co the da mat mon nay: chu giai vua giam so giam dinh
+    const slot = pos.slots.find((s) => s.kind === picking.kind);
+    if (!slot) {
+      this.patch({
+        blocked: `${positionLabel(pos.a, pos.r)} không còn chấm ${kindName(picking.kind).toLowerCase()}. Chọn ô khác hoặc nhờ giám sát kiểm tra lại.`,
+      });
       return;
     }
-    void this.enter(pos.code, pos.slots[0], this.state.picking?.tournamentName || '');
+    void this.enter(pos.code, slot, picking.tournamentName);
   }
-
-  chooseKind = (slot: CodeSlot) => {
-    const { picking } = this.state;
-    if (picking?.chosen) void this.enter(picking.chosen.code, slot, picking.tournamentName);
-  };
 
   /**
    * Ghep du 4 so roi nhan ma — y het luong cu, chi khac la NGUOI khong phai
@@ -280,7 +309,6 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
           busy: false,
           picking: {
             ...picking,
-            chosen: null,
             positions: fresh
               ? picking.positions.map((p) => (p.code === code ? { ...p, claimedUid: fresh.claimedUid } : p))
               : picking.positions,
@@ -294,15 +322,18 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
     }
   }
 
-  /** Lui mot buoc — khong bao gio bat go lai so chi vi bam nham san */
+  /** Lui mot buoc — khong bao gio bat go lai so chi vi bam nham mon hay san */
   back = () => {
     const { picking } = this.state;
     if (!picking) return this.retype();
 
-    if (picking.chosen) return this.patch({ chosen: null, blocked: '' });
-
-    const arenas = [...new Set(picking.positions.map((p) => p.a))];
-    if (picking.arena !== null && arenas.length > 1) return this.patch({ arena: null, blocked: '' });
+    const { positions, kind, arena } = picking;
+    if (arena !== null && arenasOf(positionsOfKind(positions, kind)).length > 1) {
+      return this.patch({ arena: null, blocked: '' });
+    }
+    if (kind && kindsOf(positions).length > 1) {
+      return this.patch({ kind: null, arena: null, blocked: '' });
+    }
 
     return this.retype();
   };
@@ -361,14 +392,44 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
 
   renderPick(picking: Picking) {
     const { busy, uid } = this.state;
-    const arenas = [...new Set(picking.positions.map((p) => p.a))].sort();
 
-    // Buoc 1 — san. Giai mot san khong bao gio thay man nay.
+    // Buoc 1 — mon. Giai mot mon khong bao gio thay man nay.
+    if (!picking.kind) {
+      return this.pickShell(
+        'Hôm nay bạn chấm gì?',
+        <div className="flex gap-3">
+          {kindsOf(picking.positions).map((kind) => {
+            const combat = kind === 'combat';
+            return (
+              <button
+                key={kind}
+                type="button"
+                disabled={busy}
+                onClick={() => this.chooseKind(kind)}
+                className={`flex-1 rounded-card px-4 py-5 text-white shadow-card transition-transform
+                  active:scale-95 disabled:opacity-40
+                  ${combat ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
+              >
+                <i className={`fa-solid ${combat ? 'fa-hand-back-fist' : 'fa-hand-fist'} text-2xl block mb-2`}
+                  aria-hidden="true" />
+                <span className="block text-lg font-bold uppercase tracking-wide">
+                  {kindName(kind)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    const ofKind = positionsOfKind(picking.positions, picking.kind);
+
+    // Buoc 2 — san. Mon chi co mot san thi khong bao gio thay man nay.
     if (picking.arena === null) {
       return this.pickShell(
-        'Bạn ngồi sân nào?',
+        `${kindName(picking.kind)} — bạn ngồi sân nào?`,
         <div className="grid grid-cols-2 gap-3">
-          {arenas.map((a) => (
+          {arenasOf(ofKind).map((a) => (
             <button
               key={a}
               type="button"
@@ -385,40 +446,11 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
       );
     }
 
-    // Buoc 3 — mon. Cai duy nhat o cham diem khong noi ho duoc.
-    if (picking.chosen) {
-      return this.pickShell(
-        `${positionLabel(picking.chosen.a, picking.chosen.r)} — hôm nay bạn chấm gì?`,
-        <div className="flex gap-3">
-          {picking.chosen.slots.map((slot) => {
-            const combat = slot.kind === 'combat';
-            return (
-              <button
-                key={slot.kind}
-                type="button"
-                disabled={busy}
-                onClick={() => this.chooseKind(slot)}
-                className={`flex-1 rounded-card px-4 py-5 text-white shadow-card transition-transform
-                  active:scale-95 disabled:opacity-40
-                  ${combat ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
-              >
-                <i className={`fa-solid ${combat ? 'fa-hand-back-fist' : 'fa-hand-fist'} text-2xl block mb-2`}
-                  aria-hidden="true" />
-                <span className="block text-lg font-bold uppercase tracking-wide">
-                  {kindName(slot.kind)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      );
-    }
-
-    // Buoc 2 — vi tri. O nao dang co nguoi thi noi ra ngay tai o do, de ho biet
+    // Buoc 3 — vi tri. O nao dang co nguoi thi noi ra ngay tai o do, de ho biet
     // phai goi giam sat truoc khi cham chu khong cham roi moi an loi.
-    const here = picking.positions.filter((p) => p.a === picking.arena);
+    const here = ofKind.filter((p) => p.a === picking.arena);
     return this.pickShell(
-      `${arenaName(picking.arena)} — bạn là giám định số mấy?`,
+      `${kindName(picking.kind)} · ${arenaName(picking.arena)} — bạn là giám định số mấy?`,
       <div className="grid grid-cols-3 gap-3">
         {here.map((pos) => {
           const mine = !!pos.claimedUid && pos.claimedUid === uid;
@@ -493,7 +525,7 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
           </Link>
           <h1 className="text-2xl font-bold text-slate-800 mb-1">Gõ số của giải</h1>
           <p className="text-sm text-slate-500 m-0">
-            Hai số giám sát đọc cho cả đoàn — xong rồi chọn sân và số của bạn
+            Hai số giám sát đọc cho cả đoàn — xong rồi chọn môn, sân và số của bạn
           </p>
         </div>
 

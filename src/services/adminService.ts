@@ -19,7 +19,7 @@
  * chu giai. Cho nay chi la lop doc/gop du lieu de trang quan tri dung duoc
  * nhung quyen do.
  */
-import { ref, get, set, child, onValue, off, remove } from 'firebase/database';
+import { ref, get, set, child, onValue, off, remove } from '../firebaseDb';
 import { database } from '../firebase';
 import type { TournamentId } from '../types';
 import { BOOTSTRAP_ADMIN_EMAIL } from '../constants/admin';

@@ -146,7 +146,7 @@ const CodeBoard: React.FC<CodeBoardProps> = ({
     const text =
       `${tournamentName.replace(/\n/g, ' ')}\n` +
       `Số của giải: ${prefix}\n` +
-      `Vào app Cóc Vương, bấm "Vào chấm điểm", gõ ${prefix} rồi chọn sân và số giám định của bạn.`;
+      `Vào app Cóc Vương, bấm "Vào chấm điểm", gõ ${prefix} rồi chọn môn, sân và số giám định của bạn.`;
     try {
       await navigator.clipboard.writeText(text);
       toast.success('Đã chép — dán vào Zalo được rồi.');

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import MenuConfirm from '../ui/MenuConfirm';
 import { AppUser, signOut } from '../../services/authService';
 
 /** Ten hien thi — phien an danh khong co ten that, dung goi ho la "Nguoi dung" */
@@ -47,28 +48,61 @@ export const AccountIdentityRow: React.FC<IdentityRowProps> = ({ user, subtitle 
   </div>
 );
 
-/** Muc "Dang xuat" (hoac loi moi dang nhap voi phien an danh) trong mot menu */
-export const AccountSignOutItem: React.FC<{ user: AppUser }> = ({ user }) =>
-  user.isAnonymous ? (
-    <a
-      href="/login"
-      className="block px-4 py-2.5 text-sm font-medium text-accent-700
-        hover:bg-accent-50 transition-colors"
-    >
-      <i className="fa-brands fa-google mr-2 w-4" aria-hidden="true" />
-      Đăng nhập bằng Google
-    </a>
-  ) : (
-    <button
-      type="button"
-      onClick={() => signOut().then(() => window.location.reload())}
-      className="w-full text-left px-4 py-2.5 text-sm font-medium text-red-600
-        hover:bg-red-50 transition-colors flex items-center gap-2"
-    >
-      <i className="fa-solid fa-right-from-bracket w-4" aria-hidden="true" />
-      Đăng xuất
-    </button>
+/**
+ * Muc "Dang xuat" (hoac loi moi dang nhap voi phien an danh) trong mot menu.
+ *
+ * Hoi lai mot cau truoc khi thoat: nut nam ngay canh "Cai dat", bam nham giua
+ * tran la man cham bien mat va phai dang nhap Google lai tu dau.
+ */
+export const AccountSignOutItem: React.FC<{ user: AppUser }> = ({ user }) => {
+  const [asking, setAsking] = useState(false);
+
+  if (user.isAnonymous) {
+    return (
+      <a
+        href="/login"
+        className="block px-4 py-2.5 text-sm font-medium text-accent-700
+          hover:bg-accent-50 transition-colors"
+      >
+        <i className="fa-brands fa-google mr-2 w-4" aria-hidden="true" />
+        Đăng nhập bằng Google
+      </a>
+    );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setAsking(true)}
+        className="w-full text-left px-4 py-2.5 text-sm font-medium text-red-600
+          hover:bg-red-50 transition-colors flex items-center gap-2"
+      >
+        <i className="fa-solid fa-right-from-bracket w-4" aria-hidden="true" />
+        Đăng xuất
+      </button>
+
+      {asking && (
+        <MenuConfirm
+          title="Đăng xuất?"
+          message={
+            <>
+              Bạn có chắc muốn đăng xuất khỏi{' '}
+              <strong className="break-words">{user.email || displayNameOf(user)}</strong> không?
+            </>
+          }
+          confirmLabel="Đăng xuất"
+          cancelLabel="Ở lại"
+          onConfirm={() => {
+            setAsking(false);
+            void signOut().then(() => window.location.reload());
+          }}
+          onCancel={() => setAsking(false)}
+        />
+      )}
+    </>
   );
+};
 
 interface AccountChipProps {
   user: AppUser;

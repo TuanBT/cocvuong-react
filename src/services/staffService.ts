@@ -6,7 +6,7 @@
  * KHONG tat lai duoc. Danh sach nhan su chua ten va email that nen bat buoc
  * phai o nhanh rieng.
  */
-import { ref, get, set, update, remove, child, onValue, off } from 'firebase/database';
+import { ref, get, set, update, remove, child, onValue, off } from '../firebaseDb';
 import { database } from '../firebase';
 import type { TournamentId } from '../types';
 import { ArenaKind, arenaKey, arenaName, kindName } from './accessCodeService';

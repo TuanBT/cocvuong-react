@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import React, { Component, createRef, RefObject } from 'react';
 import { database } from '../firebase';
-import { ref, set, get, update, child, onValue, Database, DatabaseReference, off } from "firebase/database";
+import { ref, set, get, update, child, onValue, Database, DatabaseReference, off } from "../firebaseDb";
 import logo from '../assets/img/logo.png';
 import sound from '../assets/sound/Reg.mp3';
 import { ToastContainer, toast } from 'react-toastify';
@@ -47,6 +47,7 @@ import {
   getCachedMartialArena
 } from '../services/offlineService';
 import type { TournamentId } from '../types';
+import { countryFlagSrc } from '../utils/flag';
 
 // Interfaces for martial data
 interface MartialFighterData {
@@ -913,15 +914,10 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
       showRankingModal
     } = this.state;
 
-    // Get country flag for first fighter
-    let countryFlag = '';
-    if (matchMartialTeam.length > 0 && matchMartialTeam[0].fighter.country && isShowCountryFlag) {
-      try {
-        countryFlag = require('../assets/flag/' + matchMartialTeam[0].fighter.country + '.jpg');
-      } catch (e) {
-        countryFlag = '';
-      }
-    }
+    // Co theo VDV dau tien; ma trong / ma la thi khong hien co
+    const countryFlag = isShowCountryFlag && matchMartialTeam.length > 0
+      ? countryFlagSrc(matchMartialTeam[0].fighter.country)
+      : null;
 
     const fighterCount = matchMartialTeam.length;
     // It nguoi thi chu to hon, dong nguoi thi FitText tu thu lai cho vua mot dong
@@ -989,27 +985,24 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
               </div>
             </div>
             {/* Skeleton Body */}
-            <div className="p-3 flex flex-col gap-2" style={{ height: '94%' }}>
-              {/* Skeleton Row 1: Noi dung (12%) */}
-              <div className="bg-slate-300 rounded-xl" style={{ height: '12%' }}></div>
-              {/* Skeleton Row 2: Ten VDV (15%) */}
-              <div className="bg-slate-400 rounded-xl" style={{ height: '15%' }}></div>
-              {/* Skeleton Row 3: Don vi (11%) */}
-              <div className="bg-slate-300 rounded-xl" style={{ height: '11%' }}></div>
-              {/* Skeleton Row 4: Dong ho | Diem tong | Giam dinh (55%) */}
-              <div className="flex items-stretch gap-2" style={{ height: '55%' }}>
-                <div className="bg-slate-300 rounded-xl" style={{ width: '18%' }}></div>
-                <div className="flex-1 flex items-center justify-center">
-                  <div className="h-full bg-slate-400 rounded-[4vh]" style={{ width: '88%' }}></div>
-                </div>
-                <div className="bg-slate-300 rounded-xl" style={{ width: '20%' }}></div>
+            <div className="flex flex-col" style={{ height: '94%' }}>
+              {/* Skeleton: thong tin luot thi (noi dung · ten VDV · don vi) */}
+              <div className="flex-1 min-h-0 bg-slate-300 border-b border-slate-400/50"></div>
+              {/* Skeleton: Dong ho + BXH | Diem tong | Giam dinh (55%) */}
+              <div className="flex items-stretch" style={{ height: '55%' }}>
+                <div className="bg-slate-300 border-r border-slate-400/50" style={{ width: '18%' }}></div>
+                <div className="flex-1 bg-slate-400"></div>
+                <div className="bg-slate-300 border-l border-slate-400/50" style={{ width: '20%' }}></div>
               </div>
             </div>
           </div>
         )}
 
         {/* Header - Tournament Info */}
-        <div className="bg-white border-b border-slate-200 text-slate-800 px-4 flex items-center justify-between relative" style={{ minHeight: '7%' }}>
+        {/* Luoi 3 cot: hai cot ben chia deu nen ten giai nam giua man hinh,
+            nhung moi cot ben khong hep hon noi dung cua no — man hep (may chieu
+            4:3) thi ten giai tu co lai thay vi bi ten san / nut menu de len */}
+        <div className="bg-white border-b border-slate-200 text-slate-800 px-4 grid grid-cols-[minmax(max-content,1fr)_minmax(0,5fr)_minmax(max-content,1fr)] items-center gap-4 relative" style={{ minHeight: '7%' }}>
           <div className="flex items-center gap-3 flex-shrink-0 z-10">
             {/* Connection Status Dot */}
             <span 
@@ -1042,8 +1035,8 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
               <img src={logo} alt="logo" className="h-6" />
             </Link>
           </div>
-          {/* Tournament Name - canh giua man hinh bang absolute */}
-          <div className="absolute inset-0 flex items-center justify-center px-[15%] pointer-events-none" id="tournamentName">
+          {/* Tournament Name */}
+          <div className="min-w-0 flex items-center justify-center" id="tournamentName">
             <FitText
               maxVh={4.5}
               minVh={1.6}
@@ -1054,7 +1047,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
               {processedTournamentName}
             </FitText>
           </div>
-          <div className="flex items-center gap-3 flex-shrink-0 z-10">
+          <div className="flex items-center gap-3 flex-shrink-0 justify-self-end z-10">
             <span className="bg-slate-200 px-4 py-1.5 rounded font-bold text-base">{arenaName}</span>
 
             {/* Ban cham nhanh phai nhin thay duoc: man hinh nay giong het man
@@ -1183,53 +1176,63 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
           </div>
         </div>
 
-        {/* Main Content */}
-        <div className="flex-1 flex flex-col p-3 gap-2 relative" style={{ height: '94%' }}>
+        {/* Main Content — cung kieu man giam sat doi khang: cac vung nam sat
+            nhau, ngan bang duong ke manh. Moi vung mot the bo tron (co khe +
+            bong do) thi man hinh thanh mot dong cuc roi, nhin roi mat */}
+        <div className="flex-1 min-h-0 flex flex-col relative" style={{ height: '94%' }}>
 
-          {/* Row 1: Noi dung thi - mot dong, tu co cho vua */}
-          <div className="bg-white rounded-xl shadow px-3 flex items-center gap-3" style={{ height: '12%' }}>
-            <button onClick={this.prevMatchMartial} className="w-9 h-9 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 flex items-center justify-center text-lg transition-colors flex-shrink-0">
+          {/* Thong tin luot thi: noi dung · ten VDV · don vi la MOT cum thong tin,
+              phan cap bang co chu / mau chu chu khong tach thanh khoi rieng */}
+          <div className="relative flex-1 min-h-0 bg-gradient-to-b from-slate-50 to-slate-200 border-b border-slate-300 px-[7vh] py-[1vh] flex flex-col items-stretch justify-center gap-[0.8vh]">
+            <button
+              onClick={this.prevMatchMartial}
+              title="Lượt trước"
+              className="absolute left-[1.5vh] top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-300 hover:bg-slate-400 text-slate-600 flex items-center justify-center text-lg transition-colors"
+            >
               <i className="fa fa-caret-left"></i>
             </button>
-            <div className="flex-1 min-w-0 flex items-center justify-center">
-              <FitText maxVh={5.5} minVh={2} className="text-center" innerClassName="font-bold text-slate-800 leading-[1.15]">
-                {matchMartialName}
-                <span className="text-slate-500 font-medium"> · Lượt {matchMartialNo}</span>
-              </FitText>
-            </div>
-            <button onClick={this.nextMatchMartial} className="w-9 h-9 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 flex items-center justify-center text-lg transition-colors flex-shrink-0">
+            <button
+              onClick={this.nextMatchMartial}
+              title="Lượt sau"
+              className="absolute right-[1.5vh] top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-300 hover:bg-slate-400 text-slate-600 flex items-center justify-center text-lg transition-colors"
+            >
               <i className="fa fa-caret-right"></i>
             </button>
-          </div>
 
-          {/* Row 2: Ten VDV - tat ca tren mot dong, tu co cho vua */}
-          <div className="bg-slate-800 rounded-xl shadow-lg px-[3vh] flex items-center justify-center" style={{ height: '15%' }}>
-            <FitText maxVh={fighterNameMaxVh} minVh={2} className="text-center" innerClassName="font-bold text-white leading-[1.15]">
+            {/* Noi dung thi + luot */}
+            <FitText maxVh={5} minVh={2} className="text-center" innerClassName="font-bold text-slate-600 leading-[1.15]">
+              {matchMartialName}
+              <span className="text-slate-400 font-medium"> · Lượt {matchMartialNo}</span>
+            </FitText>
+
+            {/* Ten VDV - tat ca tren mot dong, tu co cho vua */}
+            <FitText maxVh={fighterNameMaxVh} minVh={2} className="text-center" innerClassName="font-black text-slate-900 leading-[1.15]">
               {matchMartialTeam.map((fighterData, i) => (
                 <React.Fragment key={i}>
-                  {i > 0 && <span className="text-slate-500 mx-[0.35em]">•</span>}
+                  {i > 0 && <span className="text-slate-300 mx-[0.35em]">•</span>}
                   {fighterCount > 2 && <span className="text-slate-400 font-medium">{i + 1}. </span>}
                   {fighterData.fighter.name}
                 </React.Fragment>
               ))}
             </FitText>
-          </div>
 
-          {/* Row 3: Don vi - mot dong, tu co cho vua */}
-          <div
-            className={`relative bg-white rounded-xl shadow flex items-center justify-center ${countryFlag ? 'px-[11vh]' : 'px-[3vh]'}`}
-            style={{ height: '11%' }}
-          >
-            {countryFlag && (
-              <img className="absolute left-[2vh] top-1/2 -translate-y-1/2 h-[55%] rounded shadow border-2 border-slate-200" src={countryFlag} alt="flag" />
-            )}
-            <FitText maxVh={6} minVh={2.5} className="text-center" innerClassName="font-bold text-slate-600 tracking-wide leading-[1.15]">
+            {/* Don vi - co dung ngay truoc ten don vi, co theo chu (kich thuoc
+                co dinh theo em de FitText do dung ca khi anh chua tai xong).
+                Khong co don vi thi bo khoang cach sau co, khong co lech tam */}
+            <FitText maxVh={5.5} minVh={2.5} className="text-center" innerClassName="font-bold text-slate-500 tracking-wide leading-[1.15]">
+              {countryFlag && (
+                <img
+                  className={`inline-block h-[0.8em] w-[1.2em] object-cover align-[-0.1em] ${matchMartialCode ? 'mr-[0.4em]' : ''} rounded-[0.1em] ring-1 ring-slate-300`}
+                  src={countryFlag}
+                  alt="flag"
+                />
+              )}
               {matchMartialCode}
             </FitText>
           </div>
 
           {/* Row 4: Dong ho + BXH | Diem tong | Diem giam dinh */}
-          <div className="flex items-stretch gap-2" style={{ height: '55%' }}>
+          <div className="flex items-stretch" style={{ height: '55%' }}>
 
             {/* Cot trai: dong ho (tren) + bang xep hang (duoi) */}
             {(() => {
@@ -1237,11 +1240,11 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
               const hiddenCount = Math.max(0, ranked.length - 4) + pending.length;
 
               return (
-                <div className="flex flex-col gap-2" style={{ width: '18%' }}>
+                <div className="flex flex-col border-r border-slate-300" style={{ width: '18%' }}>
                   {/* Dong ho - phan tren */}
                   <div
                     onClick={this.startTimer}
-                    className="rounded-xl shadow-lg flex items-center justify-center px-[1.5vh] cursor-pointer select-none transition-transform hover:scale-[1.02]"
+                    className="flex items-center justify-center px-[1.5vh] cursor-pointer select-none transition-[filter] hover:brightness-110"
                     style={{ height: '25%', backgroundColor: timerBgColor || '#334155' }}
                   >
                     <FitText
@@ -1258,13 +1261,11 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
                   {/* Bang xep hang - phan duoi, bam de xem day du */}
                   <div
                     onClick={() => this.setState({ showRankingModal: true })}
-                    className="bg-white rounded-xl shadow flex-1 flex flex-col overflow-hidden cursor-pointer transition-shadow hover:shadow-lg"
+                    className="bg-white border-t border-slate-300 flex-1 min-h-0 flex flex-col overflow-hidden cursor-pointer transition-colors hover:bg-slate-50"
+                    title="Xem đầy đủ bảng xếp hạng"
                   >
-                    {/* Header */}
-                    <div className="bg-slate-700 px-2 py-[0.5vh] flex items-center justify-center gap-[0.8vh] flex-shrink-0">
-                      <span className="text-white font-bold text-[1.8vh] uppercase tracking-wider">Xếp hạng</span>
-                      <i className="fa fa-expand text-white/60 text-[1.3vh]"></i>
-                    </div>
+                    {/* Khong tieu de: huy hieu hang 1-2-3 da noi day la bang xep hang,
+                        va bam vao dau trong bang cung mo ban day du */}
                     {/* Rankings - show all teams */}
                     <div className="flex-1 flex flex-col divide-y divide-slate-100 overflow-y-auto">
                       {ranked.length > 0 ? ranked.slice(0, 4).map((team, idx) => {
@@ -1304,7 +1305,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
                     </div>
                     {hiddenCount > 0 && (
                       <div className="bg-slate-100 border-t border-slate-200 px-2 py-[0.3vh] text-center text-[1.4vh] font-medium text-slate-500 flex-shrink-0">
-                        +{hiddenCount} đội · bấm để xem
+                        +{hiddenCount} đội
                       </div>
                     )}
                   </div>
@@ -1312,26 +1313,34 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
               );
             })()}
 
-            {/* Cot giua: diem tong - khoi mau cam om sat con so */}
-            <div className="flex-1 min-w-0 flex items-center justify-center">
-              <div
-                onClick={this.takeMainScore}
-                className="h-full max-w-full bg-amber-600 rounded-[4vh] shadow-lg px-[6vh] inline-flex items-center justify-center cursor-pointer select-none transition-transform hover:scale-[1.02]"
-              >
-                <div className="text-[min(40vh,24vw)] font-black text-white leading-none tabular-nums">
-                  {averageScore}
-                </div>
+            {/* Cot giua: diem tong - ca cot la mot mang mau, nhu o diem do/xanh
+                cua man doi khang. Bam de mo bang cham diem */}
+            <div
+              onClick={this.takeMainScore}
+              className="flex-1 min-w-0 bg-amber-600 flex items-center justify-center cursor-pointer select-none transition-[filter] hover:brightness-105"
+            >
+              <div className="text-[min(40vh,24vw)] font-black text-white leading-none tabular-nums">
+                {averageScore}
               </div>
             </div>
 
             {/* Cot phai: diem giam dinh */}
-            <div className="bg-white rounded-xl shadow flex flex-col divide-y divide-slate-100 overflow-hidden" style={{ width: '20%' }}>
+            <div className="bg-gradient-to-b from-slate-50 to-slate-200 border-l border-slate-300 flex flex-col divide-y divide-slate-300 overflow-hidden" style={{ width: '20%' }}>
               {refereeList.map(i => (
-                <div key={i} className="flex-1 min-h-0 flex items-center justify-between px-[1.5vh]">
-                  <span className="text-[2vh] font-bold text-slate-600 leading-[1.15] whitespace-nowrap">Giám định {i}</span>
-                  <span className={`${isShowFiveReferee ? 'text-[7vh]' : 'text-[10vh]'} font-bold text-slate-800 leading-none tabular-nums`}>
-                    {refereeScores[i - 1] || '00'}
-                  </span>
+                <div key={i} className="flex-1 min-h-0 flex items-center gap-[1vh] px-[1.5vh]">
+                  <span className="flex-shrink-0 text-[2vh] font-bold text-slate-600 leading-[1.15] whitespace-nowrap">Giám định {i}</span>
+                  {/* Diem tu co theo phan rong con lai: man 4:3 cot nay hep,
+                      co chu co dinh thi so dinh sat vao chu "Giám định" */}
+                  <div className="flex-1 min-w-0">
+                    <FitText
+                      maxVh={isShowFiveReferee ? 7 : 10}
+                      minVh={3}
+                      className="text-right"
+                      innerClassName="font-bold text-slate-800 leading-none tabular-nums"
+                    >
+                      {refereeScores[i - 1] || '00'}
+                    </FitText>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1345,6 +1354,59 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
           viewerUid={this.props.user.uid}
           arenaKeys={[access.arenaKey]}
         />
+
+        {/* Take Main Score Modal — bam o diem lon / phim S. Bi xoa nham o
+            commit "Add Login" cung luc voi modal mat khau va chon san ke ben */}
+        <div className={`fixed inset-0 z-50 ${showTakeMainScoreModal ? 'flex' : 'hidden'} items-center justify-center bg-black/50`}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm mx-4">
+            <div className="flex items-center justify-between px-6 py-4 border-b">
+              <h5 className="text-lg font-semibold text-slate-800">Chấm điểm</h5>
+              <button onClick={() => this.setState({ showTakeMainScoreModal: false })} className="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+            </div>
+            <div className="p-6">
+              <div className="text-6xl font-bold text-center text-slate-800 mb-6 py-4 bg-slate-100 rounded-xl">{refereeResultBox}</div>
+              <div className="grid grid-cols-3 gap-3">
+                {['7', '8', '9', '4', '5', '6', '1', '2', '3'].map(n => (
+                  <button key={n} onClick={() => this.input(n)} className="py-4 text-2xl font-semibold bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                    {n}
+                  </button>
+                ))}
+                <button onClick={this.clearInput} className="py-4 text-2xl font-semibold bg-red-100 hover:bg-red-200 text-red-600 rounded-xl transition-colors">
+                  <i className="fa-regular fa-trash-can"></i>
+                </button>
+                <button onClick={() => this.input('0')} className="py-4 text-2xl font-semibold bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                  0
+                </button>
+                <button onClick={this.submitInput} className="py-4 text-2xl font-semibold bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-colors">
+                  <i className="fa-solid fa-check"></i>
+                </button>
+              </div>
+            </div>
+            <div className="flex justify-end px-6 py-4 border-t bg-slate-50">
+              <button onClick={() => this.setState({ showTakeMainScoreModal: false })} className="px-6 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg transition-colors">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        {/* Confirm Modal — xac nhan ghi de diem tong. Dat SAU modal cham diem
+            de nam de len tren no (cung z-50, phan tu sau ve sau) */}
+        <div className={`fixed inset-0 z-50 ${showModalConfirm ? 'flex' : 'hidden'} items-center justify-center bg-black/50`}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4">
+            <div className="bg-gradient-to-r from-blue-500 to-indigo-600 p-4">
+              <div className="flex items-center justify-between">
+                <h5 className="text-white font-bold text-lg">{confirmModalTitle}</h5>
+                <button onClick={() => this.setState({ showModalConfirm: false })} className="text-white/80 hover:text-white transition-colors">
+                  <i className="fa-solid fa-xmark text-xl"></i>
+                </button>
+              </div>
+            </div>
+            <div className="p-6 text-slate-600" dangerouslySetInnerHTML={{ __html: confirmModalBody }}></div>
+            <div className="flex justify-end gap-3 px-6 py-4 border-t bg-slate-50">
+              <button onClick={this.confirmSubmit} className="px-6 py-2 bg-blue-500 hover:bg-blue-600 text-white font-semibold rounded-lg transition-colors">OK</button>
+              <button onClick={() => this.setState({ showModalConfirm: false })} className="px-6 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg transition-colors">Cancel</button>
+            </div>
+          </div>
+        </div>
 
         {/* Choose Match Modal - Grouped by Content Type */}
         <div className={`fixed inset-0 z-50 ${showModalChooseMatch ? 'flex' : 'hidden'} items-center justify-center bg-black/50`}>

@@ -4,7 +4,7 @@
  * Utility để đồng bộ điểm giữa Giám Định và Giám Sát qua Firebase
  */
 
-import { ref, update, onValue, off } from 'firebase/database';
+import { ref, update, onValue, off } from '../firebaseDb';
 import type { TournamentId } from '../types';
 
 export interface ScoreSyncConfig {

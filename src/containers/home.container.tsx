@@ -174,7 +174,7 @@ class HomeContainer extends Component<HomeContainerProps, HomeContainerState> {
                 <span className="min-w-0 flex-1">
                   <span className="block text-lg sm:text-xl font-bold">Tôi là giám định — vào bằng số của giải</span>
                   <span className="block text-sm text-white/80 mt-0.5">
-                    Gõ 2 số giám sát đọc cho, rồi chọn sân và số của bạn. Không cần tài khoản.
+                    Gõ 2 số giám sát đọc cho, rồi chọn môn, sân và số của bạn. Không cần tài khoản.
                   </span>
                 </span>
                 <i className="fa-solid fa-arrow-right text-xl opacity-70

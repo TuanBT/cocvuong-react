@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { database } from '../firebase';
-import { ref, get, update, child, Database } from "firebase/database";
+import { ref, get, update, child, Database } from "../firebaseDb";
 import { toast } from 'react-toastify';
 
 import {

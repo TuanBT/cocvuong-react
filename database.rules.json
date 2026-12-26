@@ -1,4 +1,6 @@
 {
+  // FILE SINH TỰ ĐỘNG bởi build-rules.mjs từ database.rules.base.json.
+  // SỬA RULES Ở database.rules.base.json rồi chạy: npm run rules:build
   // ===========================================================================
   //  Cóc Vương — Security Rules
   //
@@ -259,6 +261,138 @@
       ".read": true,
       "$k": {
         ".write": "auth != null"
+      }
+    },
+
+    // ===== Nhánh DEV (SINH TỰ ĐỘNG từ phần trên — đừng sửa tay) =====
+    // Bản sao rules ở trên, mọi root.child('X') đã đổi thành root.child('dev/X').
+    "dev": {
+      "tournament": {
+        ".read": true,
+        "$t": {
+          ".write": "!data.child('setting/ownerUid').exists() || data.child('setting/ownerUid').val() === auth.uid || root.child('dev/appAdmin/'+auth.uid).val() === true",
+          "combat": {
+            ".write": "root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/combat0').val() === true || root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/combat1').val() === true || root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && root.child('dev/tournament/'+$t+'/setting/openAccess').val() === true) || (auth != null && !root.child('dev/tournament/'+$t+'/setting/ownerUid').exists()) || root.child('dev/appAdmin/'+auth.uid).val() === true"
+          },
+          "combatArena": {
+            "$a": {
+              ".write": "root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/'+'combat'+$a).val() === true || root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && root.child('dev/tournament/'+$t+'/setting/openAccess').val() === true) || (auth != null && !root.child('dev/tournament/'+$t+'/setting/ownerUid').exists()) || root.child('dev/appAdmin/'+auth.uid).val() === true",
+              "referee": {
+                "$r": {
+                  ".write": "root.child('dev/codeSession/'+auth.uid+'/code').isString() && root.child('dev/codeSession/'+auth.uid+'/slot').isString() && root.child('dev/accessCode/'+root.child('dev/codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('dev/codeSession/'+auth.uid+'/slot').val() === $t+':combat:gd:'+$a+':'+$r"
+                }
+              }
+            }
+          },
+          "martial": {
+            ".write": "root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/martial0').val() === true || root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/martial1').val() === true || root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && root.child('dev/tournament/'+$t+'/setting/openAccess').val() === true) || (auth != null && !root.child('dev/tournament/'+$t+'/setting/ownerUid').exists()) || root.child('dev/appAdmin/'+auth.uid).val() === true",
+            "$m": {
+              "team": {
+                "$k": {
+                  "finalScore": {
+                    ".write": "root.child('dev/codeSession/'+auth.uid+'/code').isString() && root.child('dev/codeSession/'+auth.uid+'/slot').isString() && root.child('dev/accessCode/'+root.child('dev/codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('dev/codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:')"
+                  },
+                  "refereeMartial": {
+                    "$r": {
+                      ".write": "root.child('dev/codeSession/'+auth.uid+'/code').isString() && root.child('dev/codeSession/'+auth.uid+'/slot').isString() && root.child('dev/accessCode/'+root.child('dev/codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('dev/codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:') && root.child('dev/codeSession/'+auth.uid+'/slot').val().endsWith(':'+$r)"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "martialTurnLock": {
+            ".write": "root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/martial0').val() === true || root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/martial1').val() === true || root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && root.child('dev/tournament/'+$t+'/setting/openAccess').val() === true) || (auth != null && !root.child('dev/tournament/'+$t+'/setting/ownerUid').exists()) || root.child('dev/appAdmin/'+auth.uid).val() === true"
+          },
+          "martialArena": {
+            "$a": {
+              ".write": "root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/'+'martial'+$a).val() === true || root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && root.child('dev/tournament/'+$t+'/setting/openAccess').val() === true) || (auth != null && !root.child('dev/tournament/'+$t+'/setting/ownerUid').exists()) || root.child('dev/appAdmin/'+auth.uid).val() === true"
+            }
+          }
+        }
+      },
+      "tournamentIndex": {
+        ".read": true,
+        "$t": {
+          ".write": "auth != null",
+          ".validate": "newData.child('tournamentName').val() === root.child('dev/tournament/'+$t+'/setting/tournamentName').val() && newData.child('ownerUid').val() === root.child('dev/tournament/'+$t+'/setting/ownerUid').val() && newData.child('ownerEmail').val() === root.child('dev/tournament/'+$t+'/setting/ownerEmail').val() && newData.child('status').val() === root.child('dev/tournament/'+$t+'/setting/status').val() && newData.child('openAccess').val() === root.child('dev/tournament/'+$t+'/setting/openAccess').val() && newData.child('demo').val() === root.child('dev/tournament/'+$t+'/setting/demo').val() && newData.child('createdAt').val() === root.child('dev/tournament/'+$t+'/setting/createdAt').val() && newData.child('closedAt').val() === root.child('dev/tournament/'+$t+'/setting/closedAt').val() && newData.child('eventDate').val() === root.child('dev/tournament/'+$t+'/setting/eventDate').val()"
+        }
+      },
+      "tournamentRequest": {
+        ".read": "root.child('dev/appAdmin/'+auth.uid).val() === true",
+        "$t": {
+          ".read": "root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || root.child('dev/appAdmin/'+auth.uid).val() === true",
+          ".write": "root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || root.child('dev/appAdmin/'+auth.uid).val() === true",
+          "$uid": {
+            ".read": "auth.uid === $uid",
+            ".write": "(auth.uid === $uid && root.child('dev/tournament/'+$t+'/setting/status').val() === 'open' && !data.child('rejectedAt').exists()) || root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || root.child('dev/appAdmin/'+auth.uid).val() === true"
+          }
+        }
+      },
+      "tournamentStaff": {
+        ".read": "root.child('dev/appAdmin/'+auth.uid).val() === true",
+        "$t": {
+          ".read": "root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || root.child('dev/appAdmin/'+auth.uid).val() === true",
+          ".write": "root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || root.child('dev/appAdmin/'+auth.uid).val() === true",
+          "$uid": {
+            ".read": "auth.uid === $uid",
+            ".write": "root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || root.child('dev/appAdmin/'+auth.uid).val() === true || (auth.uid === $uid && !newData.exists())",
+            "lastArena": {
+              ".write": "auth.uid === $uid && data.parent().exists()"
+            }
+          }
+        }
+      },
+      "accessCode": {
+        ".read": false,
+        "$code": {
+          ".read": true,
+          ".write": "(newData.child('tKey').isString() && (root.child('dev/tournament/'+newData.child('tKey').val()+'/setting/ownerUid').val() === auth.uid || (auth != null && !root.child('dev/tournament/'+newData.child('tKey').val()+'/setting/ownerUid').exists()) || (auth != null && root.child('dev/tournament/'+newData.child('tKey').val()+'/setting/openAccess').val() === true) || root.child('dev/tournamentStaff/'+newData.child('tKey').val()+'/'+auth.uid+'/assignments/'+newData.child('arenaKey').val()).val() === true)) || (data.child('tKey').isString() && (root.child('dev/tournament/'+data.child('tKey').val()+'/setting/ownerUid').val() === auth.uid || (auth != null && !root.child('dev/tournament/'+data.child('tKey').val()+'/setting/ownerUid').exists()) || (auth != null && root.child('dev/tournament/'+data.child('tKey').val()+'/setting/openAccess').val() === true) || root.child('dev/tournamentStaff/'+data.child('tKey').val()+'/'+auth.uid+'/assignments/'+data.child('arenaKey').val()).val() === true)) || root.child('dev/appAdmin/'+auth.uid).val() === true",
+          "claimedUid": {
+            ".write": "newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid)"
+          }
+        }
+      },
+      "codeSession": {
+        "$uid": {
+          ".read": "auth.uid === $uid",
+          ".write": "auth.uid === $uid && (!newData.exists() || (newData.child('code').isString() && root.child('dev/accessCode/'+newData.child('code').val()+'/claimedUid').val() === auth.uid && (newData.child('slot').val() === root.child('dev/accessCode/'+newData.child('code').val()+'/slotCombat').val() || newData.child('slot').val() === root.child('dev/accessCode/'+newData.child('code').val()+'/slotMartial').val())))"
+        }
+      },
+      "tournamentCodePrefix": {
+        "$t": {
+          ".read": "root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && !root.child('dev/tournament/'+$t+'/setting/ownerUid').exists()) || (auth != null && root.child('dev/tournament/'+$t+'/setting/openAccess').val() === true) || root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/combat0').val() === true || root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/combat1').val() === true || root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/martial0').val() === true || root.child('dev/tournamentStaff/'+$t+'/'+auth.uid+'/assignments/martial1').val() === true || root.child('dev/appAdmin/'+auth.uid).val() === true",
+          ".write": "root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && !root.child('dev/tournament/'+$t+'/setting/ownerUid').exists()) || (auth != null && root.child('dev/tournament/'+$t+'/setting/openAccess').val() === true) || root.child('dev/appAdmin/'+auth.uid).val() === true"
+        }
+      },
+      "tournamentCodeIndex": {
+        "$t": {
+          ".read": "root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && !root.child('dev/tournament/'+$t+'/setting/ownerUid').exists()) || root.child('dev/appAdmin/'+auth.uid).val() === true",
+          ".write": "root.child('dev/tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && !root.child('dev/tournament/'+$t+'/setting/ownerUid').exists()) || root.child('dev/appAdmin/'+auth.uid).val() === true"
+        }
+      },
+      "users": {
+        ".read": "root.child('dev/appAdmin/'+auth.uid).val() === true",
+        "$uid": {
+          ".read": "auth.uid === $uid",
+          ".write": "auth.uid === $uid"
+        }
+      },
+      "appAdmin": {
+        "$uid": {
+          ".read": "auth.uid === $uid",
+          ".write": "auth.uid === $uid && newData.val() === true && auth.token.email_verified === true && auth.token.email === 'bttvn.4t@gmail.com'"
+        }
+      },
+      "commonSetting": {
+        ".read": false,
+        ".write": false
+      },
+      "presence": {
+        ".read": true,
+        "$k": {
+          ".write": "auth != null"
+        }
       }
     }
   }

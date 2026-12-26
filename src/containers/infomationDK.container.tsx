@@ -1,6 +1,6 @@
 import React, { Component, createRef, RefObject } from 'react';
 import { database } from '../firebase';
-import { ref, get, child, Database } from "firebase/database";
+import { ref, get, child, Database } from "../firebaseDb";
 import '../assets/css/bracket.css';
 import { PageShell, PageHeader, ChipGroup, DataTable, AppFooter, Button } from '../components/ui';
 import type { Column } from '../components/ui';

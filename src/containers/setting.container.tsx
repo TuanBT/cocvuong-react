@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { database } from '../firebase';
-import { ref, get, update, off, DatabaseReference, Database } from "firebase/database";
+import { ref, get, update, off, DatabaseReference, Database } from "../firebaseDb";
 import { toast } from 'react-toastify';
 import { NavLink } from "react-router-dom";
 
@@ -221,9 +221,31 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
     }
   }
 
-  /** Giai nay co hien trong bang chon khong */
-  visible = (t: TournamentSummary): boolean =>
-    this.isAdmin || t.ownerUid === this.props.user.uid || isLegacy(t);
+  /**
+   * Giai nay co hien trong bang chon khong.
+   *
+   * Admin thay giai cua moi nguoi, TRU ban cham nhanh cua ho: moi tai khoan mot
+   * ban trung ten nhau, de vao day la lap mat giai that. Can sua ban nao thi mo
+   * tu trang quan tri — `?giai=` chi dich danh thi van hien, khong thi trang
+   * lang le nhay sang mot giai khac.
+   */
+  visible = (t: TournamentSummary): boolean => {
+    if (t.ownerUid === this.props.user.uid || isLegacy(t)) return true;
+    return this.isAdmin && (!t.demo || t.id === requestedId());
+  };
+
+  /**
+   * Giai nay cua ai — admin thay giai cua moi nguoi, khong ghi chu thi khong
+   * biet dang sua giai cua ai.
+   *
+   * Ghi "chủ giải" chu khong phai "người tạo": DB chi luu chu HIEN TAI, trang
+   * quan tri doi chu xong thi nguoi tao ban dau khong con o dau ca.
+   */
+  ownerLabel(t: TournamentSummary): string {
+    if (isLegacy(t)) return 'Chưa có chủ';
+    if (t.ownerUid === this.props.user.uid) return 'Chủ giải: bạn';
+    return `Chủ giải: ${t.ownerEmail || t.ownerUid}`;
+  }
 
   selectTournament = (t: TournamentSummary) => {
     // Ghi not thay doi cua giai cu TRUOC khi state doi sang giai moi, khong thi
@@ -929,6 +951,9 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
                       />
                       <span className="min-w-0">
                         <span className="block font-medium text-slate-700 whitespace-pre-line">{t.name}</span>
+                        <span className="block text-xs text-slate-500 mt-0.5 break-words">
+                          {this.ownerLabel(t)}
+                        </span>
                         {t.status === 'closed' && (
                           <span className="block text-xs text-red-600 mt-0.5">đã đóng</span>
                         )}
@@ -955,7 +980,7 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
               rounded-control px-3 py-2.5">
               <i className="fa-solid fa-circle-info mr-1.5 text-slate-400" aria-hidden="true" />
               {this.isAdmin
-                ? 'Bạn là quản trị viên nên bảng này hiện MỌI giải, kể cả giải của người khác. '
+                ? 'Bạn là quản trị viên nên bảng này hiện cả giải của người khác. Bàn chấm nhanh của họ chỉ có ở trang Quản trị. '
                 : 'Chỉ hiện giải của bạn. '}
               Thêm giải mới hoặc nhập danh sách vận động viên ở trang{' '}
               <NavLink to="/tao-giai" className="text-accent-700 font-medium underline">Tạo giải</NavLink>.

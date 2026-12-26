@@ -232,7 +232,7 @@ export function getPendingWritesCount(): number {
 // SYNC MANAGER
 // =============================================================================
 
-import { ref, set, update, Database } from 'firebase/database';
+import { ref, set, update, Database } from '../firebaseDb';
 import type { TournamentId } from '../types';
 
 /**

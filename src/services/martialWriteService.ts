@@ -14,7 +14,7 @@
  *   · Một lượt thi chỉ thuộc về MỘT sân tại một thời điểm (`martialTurnLock`).
  */
 
-import { Database, ref, get, update, runTransaction } from 'firebase/database';
+import { Database, ref, get, update, runTransaction } from '../firebaseDb';
 import { smartUpdate, smartSet } from './offlineService';
 import { emptyRefereeMartial, type MartialContent, type MartialTeamEntry } from '../utils/martialBuilder';
 import type { TournamentId } from '../types';

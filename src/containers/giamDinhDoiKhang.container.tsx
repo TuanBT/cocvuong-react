@@ -1,6 +1,6 @@
 import React, { Component } from 'react';
 import { database } from '../firebase';
-import { ref, get, child, onValue, off, DatabaseReference, Database } from "firebase/database";
+import { ref, get, child, onValue, off, DatabaseReference, Database } from "../firebaseDb";
 import { toast } from 'react-toastify';
 
 import { REFEREE_COUNT } from '../constants/rounds';
@@ -450,18 +450,10 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
         />
 
         {/* Vung cham diem chiem toan bo phan con lai cua man hinh.
-            Cot trai Do / cot phai Xanh trung voi vi tri VDV tren san. */}
+            Cot trai Do / cot phai Xanh trung voi vi tri VDV tren san.
+            2 diem o tren, 1 diem o duoi. */}
         <div className="flex-1 grid grid-cols-2 gap-2 p-2 min-h-0 overflow-hidden">
           <div className="flex flex-col gap-2 min-h-0">
-            <ScoreKey
-              value={1}
-              onPress={this.redAddition}
-              ariaLabel="Đỏ cộng 1 điểm"
-              className="flex-1 bg-gradient-to-br from-red-500 to-red-600 active:brightness-110"
-              labelClassName={SCORE_LABEL}
-            >
-              1
-            </ScoreKey>
             <ScoreKey
               value={2}
               onPress={this.redAddition}
@@ -471,18 +463,18 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
             >
               2
             </ScoreKey>
-          </div>
-
-          <div className="flex flex-col gap-2 min-h-0">
             <ScoreKey
               value={1}
-              onPress={this.blueAddition}
-              ariaLabel="Xanh cộng 1 điểm"
-              className="flex-1 bg-gradient-to-br from-blue-500 to-blue-600 active:brightness-110"
+              onPress={this.redAddition}
+              ariaLabel="Đỏ cộng 1 điểm"
+              className="flex-1 bg-gradient-to-br from-red-500 to-red-600 active:brightness-110"
               labelClassName={SCORE_LABEL}
             >
               1
             </ScoreKey>
+          </div>
+
+          <div className="flex flex-col gap-2 min-h-0">
             <ScoreKey
               value={2}
               onPress={this.blueAddition}
@@ -491,6 +483,15 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
               labelClassName={SCORE_LABEL}
             >
               2
+            </ScoreKey>
+            <ScoreKey
+              value={1}
+              onPress={this.blueAddition}
+              ariaLabel="Xanh cộng 1 điểm"
+              className="flex-1 bg-gradient-to-br from-blue-500 to-blue-600 active:brightness-110"
+              labelClassName={SCORE_LABEL}
+            >
+              1
             </ScoreKey>
           </div>
         </div>
@@ -534,7 +535,7 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
           </div>
         </ShortcutModal>
 
-        <Toast autoClose={1000} />
+        <Toast autoClose={1000} passThrough />
       </div>
     );
   }

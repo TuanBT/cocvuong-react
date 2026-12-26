@@ -24,6 +24,8 @@
     "start:prod": "env-cmd -f .env.production react-scripts start",
     "build": "env-cmd -f .env.production react-scripts build",
     "build:dev": "env-cmd -f .env.development react-scripts build",
+    "rules:build": "node build-rules.mjs",
+    "rules:check": "node build-rules.mjs --check",
     "test:e2e": "./tests/e2e/with-emulator.sh",
     "test:e2e:parallel": "./tests/e2e/with-emulator.sh --only=song-song",
     "test:e2e:live": "tsx tests/e2e/run.ts --live",
