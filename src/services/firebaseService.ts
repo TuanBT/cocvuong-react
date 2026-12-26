@@ -325,10 +325,23 @@ export const setSlotPresence = async (
   const presenceRef = ref(db, `presence/giam_dinh/${slot}`);
   const { onDisconnect, serverTimestamp } = await import('firebase/database');
 
-  await set(presenceRef, { online: true, slot, label, lastSeen: serverTimestamp() });
-  await onDisconnect(presenceRef).remove();
+  // Bao lai MOI LAN noi duoc mang, khong chi luc vao: rot mang la server xoa
+  // node nay (`onDisconnect`), co mang lai ma khong ghi lai thi den ben giam
+  // sat bao "chua ket noi" mai trong khi may van cham binh thuong.
+  const stop = onValue(ref(db, '.info/connected'), (snap) => {
+    if (snap.val() !== true) return;
+    // Dat lenh xoa TRUOC roi moi bao online — rot dung giua hai lenh thi
+    // khong de lai mot cai den xanh ma
+    onDisconnect(presenceRef).remove()
+      .then(() => set(presenceRef, { online: true, slot, label, lastSeen: serverTimestamp() }))
+      .catch(() => undefined);
+  });
 
   return async () => {
+    stop();
+    // Go luon lenh xoa: de lai thi may nay dong tab la tat den cua nguoi vua
+    // vao thay dung cho do
+    await onDisconnect(presenceRef).cancel();
     await remove(presenceRef);
   };
 };

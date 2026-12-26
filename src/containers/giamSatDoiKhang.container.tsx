@@ -1487,11 +1487,11 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
      * la `i - 1`.
      *
      * Den xanh doc tu `presence/giam_dinh`: may giam dinh ghi slot cua no khi
-     * vao va Firebase tu xoa khi may rot mang. Xam = chua ai cam may o cho do,
+     * vao va Firebase tu xoa khi may rot mang. Vang = chua ai cam may o cho do,
      * nen "bam mai khong len diem" phan biet duoc voi "khong co ai bam".
      */
     renderRefereeCard(i: number): React.ReactNode {
-        const { refereeScores, onlineSlots } = this.state;
+        const { refereeScores, onlineSlots, isShowFiveReferee } = this.state;
         const score = refereeScores[i - 1];
         const isOnline = onlineSlots.has(slotString({
             t: this.tournamentNoIndex,
@@ -1499,31 +1499,50 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             a: this.combatArenaNoIndex,
             r: i - 1,
         }));
+        const icon = (
+            <i className={`fa-solid ${isOnline ? 'fa-circle-check' : 'fa-triangle-exclamation'}`} aria-hidden="true" />
+        );
 
         return (
             <div key={i} className="bg-white rounded-xl shadow-lg overflow-hidden flex-1 flex flex-col relative">
-                <div className="bg-slate-600 text-white text-center py-1 text-[1.5vh] font-semibold
-                    flex items-center justify-center gap-1.5">
-                    <span
-                        role="status"
-                        id={`referee-online-${i}`}
-                        data-online={isOnline}
-                        aria-label={isOnline ? `Giám định ${i} đang online` : `Giám định ${i} chưa vào`}
-                        title={isOnline ? 'Đang online' : 'Chưa vào'}
-                        className={`w-[0.9vh] h-[0.9vh] rounded-full flex-shrink-0
-                            ${isOnline ? 'bg-emerald-400' : 'bg-slate-400'}`}
-                    />
-                    Giám định {i}
+                {/* Ca thanh doi mau chu khong chi mot cham: nguoi truc phai liec
+                    tu xa la biet. Vang chu khong do/xanh duong — hai mau do la
+                    mau goc. Kem hinh va chu de khong phai doan theo mau. */}
+                <div
+                    role="status"
+                    id={`referee-online-${i}`}
+                    data-online={isOnline}
+                    aria-label={isOnline ? `Giám định ${i} đã kết nối` : `Giám định ${i} chưa kết nối`}
+                    title={isOnline ? 'Đã kết nối' : 'Chưa kết nối — máy giám định chưa vào hoặc rớt mạng'}
+                    className={`flex-shrink-0 px-[0.3vh] py-[0.4vh] text-center font-bold leading-tight
+                        whitespace-nowrap transition-colors
+                        ${isOnline ? 'bg-emerald-600 text-white' : 'bg-amber-300 text-amber-950'}`}
+                >
+                    {/* Co chu chan theo ca vw: man 4:3 cot nay hep, chi theo vh
+                        thi so giam dinh bi cat mat. 5 giam dinh thi o thap, chi
+                        du cho mot dong — them dong nua la day ca man hinh len. */}
+                    {isShowFiveReferee ? (
+                        <div className="text-[min(1.9vh,1.15vw)] flex items-center justify-center gap-[0.4vh]">
+                            {icon} Giám định {i}
+                        </div>
+                    ) : (
+                        <>
+                            <div className="text-[min(2.2vh,1.35vw)]">Giám định {i}</div>
+                            <div className="text-[min(1.7vh,1vw)] font-semibold flex items-center justify-center gap-[0.4vh]">
+                                {icon} {isOnline ? 'Đã kết nối' : 'Chưa kết nối'}
+                            </div>
+                        </>
+                    )}
                 </div>
                 <div className="flex-1 flex">
                     <div
-                        className="flex-1 flex items-center justify-center text-[4vh] font-bold border-r border-slate-200"
+                        className="flex-1 flex items-center justify-center text-[4vh] leading-none font-bold border-r border-slate-200"
                         style={{ backgroundColor: score?.redBg || 'white', color: score?.redColor || CORNER_RED }}
                     >
                         <span id={`red-score-${i}`}>{score?.redScore || 0}</span>
                     </div>
                     <div
-                        className="flex-1 flex items-center justify-center text-[4vh] font-bold"
+                        className="flex-1 flex items-center justify-center text-[4vh] leading-none font-bold"
                         style={{ backgroundColor: score?.blueBg || 'white', color: score?.blueColor || CORNER_BLUE }}
                     >
                         <span id={`blue-score-${i}`}>{score?.blueScore || 0}</span>
