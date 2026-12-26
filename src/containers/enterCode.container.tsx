@@ -37,13 +37,13 @@ interface Picking {
 /** Nhung mon giai nay co that, doi khang truoc */
 function kindsOf(positions: OpenPosition[]): ArenaKind[] {
   return (['combat', 'martial'] as ArenaKind[]).filter((kind) =>
-    positions.some((p) => p.slots.some((s) => s.kind === kind))
+    positions.some((p) => p.kind === kind)
   );
 }
 
 /** Nhung o cham duoc mon nay — 5 GD doi khang / 3 GD thi quyen thi khac nhau */
 function positionsOfKind(positions: OpenPosition[], kind: ArenaKind | null): OpenPosition[] {
-  return positions.filter((p) => p.slots.some((s) => s.kind === kind));
+  return positions.filter((p) => p.kind === kind);
 }
 
 function arenasOf(positions: OpenPosition[]): number[] {
@@ -74,7 +74,7 @@ interface EnterCodeContainerState {
  * tu do) thi ho cham vao man hinh — mot cai bam thi khong go nham duoc, con
  * mot chu so go nham thi roi thang sang ban ben canh ma khong ai biet.
  *
- * Ma 4 so `[2 so cua giai][san][vi tri]` van la thu that su mo cua o duoi:
+ * Ma 4 so `[2 so cua giai][mon va san][vi tri]` van la thu that su mo cua o duoi:
  * bam xong, app ghep du 4 so roi claim y het nhu cu. Cai bo di la viec bat
  * NGUOI phai ghep — mot phep tinh nham cho khong ai kiem lai duoc.
  *
@@ -250,7 +250,7 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
         return;
       }
       this.patch({
-        positions: picking.positions.map((p) => (p.code === fresh.code ? fresh : p)),
+        positions: picking.positions.map((p) => (p.code === fresh.code ? { ...p, claimedUid: fresh.claimedUid } : p)),
         blocked:
           fresh.claimedUid && fresh.claimedUid !== uid
             ? `${positionLabel(pos.a, pos.r)} đang có máy khác dùng. Nhờ giám sát bấm “Mở khoá” rồi chạm lại.`
@@ -267,17 +267,7 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
   /** Mon da chon tu dau, nen cham vi tri la vao thang */
   take(pos: OpenPosition) {
     const { picking } = this.state;
-    if (!picking || !picking.kind) return;
-
-    // O vua doc lai co the da mat mon nay: chu giai vua giam so giam dinh
-    const slot = pos.slots.find((s) => s.kind === picking.kind);
-    if (!slot) {
-      this.patch({
-        blocked: `${positionLabel(pos.a, pos.r)} không còn chấm ${kindName(picking.kind).toLowerCase()}. Chọn ô khác hoặc nhờ giám sát kiểm tra lại.`,
-      });
-      return;
-    }
-    void this.enter(pos.code, slot, picking.tournamentName);
+    if (picking) void this.enter(pos.code, pos, picking.tournamentName);
   }
 
   /**

@@ -78,10 +78,17 @@ chạm chọn môn, sân và số giám định của mình, rồi màn chấm �
 `codeSession`:
 
 ```
-mã = [2 số của giải][sân][vị trí giám định]
-     ví dụ giải 83:  8311 = Sân A GĐ1   ·   8322 = Sân B GĐ2
-              người gõ ─┘└─ máy ghép từ hai cái chạm
+mã = [2 số của giải][môn và sân][vị trí giám định]
+     môn và sân:     1, 2 = đối kháng Sân A, B   ·   3, 4 = thi quyền Sân A, B
+     ví dụ giải 83:  8311 = Đối kháng Sân A GĐ1   ·   8342 = Thi quyền Sân B GĐ2
+              người gõ ─┘└─ máy ghép từ ba cái chạm
 ```
+
+**Mỗi môn một bộ ghế riêng**: giải 3 giám định thì một sân ngồi được 3 người đối
+kháng *và* 3 người thi quyền cùng lúc. Trước đây hai môn chung một mã, mà mỗi mã
+chỉ một máy giữ, nên cả sân chỉ vào được 3 người cho cả hai môn. Giải cấp từ hồi
+đó tự tách ghế khi chủ giải mở nó ở trang Thiết đặt (`splitLegacySeats`); số của
+giải giữ nguyên và người đang chấm không bị văng ra.
 
 Một mã là **một ô chấm điểm đã được trói sẵn** — vào là đúng giải, đúng sân,
 đúng vị trí, bỏ hẳn ba vòng chọn vốn là chỗ dễ sai nhất giữa giải. Hai số cuối

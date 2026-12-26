@@ -9,7 +9,7 @@ import { setSlotPresence } from '../services/firebaseService';
 import { ensureAnonymous } from '../services/authService';
 import { displayTournamentName } from '../services/demoService';
 import {
-  AccessCode, CodeSlot, clearSession, resolveRefereeSession,
+  AccessCode, CodeSlot, clearSession, moveToOwnSeat, opensSlot, resolveRefereeSession,
   slotLabel, slotString, subscribeCode,
 } from '../services/accessCodeService';
 
@@ -173,11 +173,24 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
       } else if (data.claimedUid !== this.uid) {
         this.setState({ lock: 'unlocked' });
         this.stopPresence();
+      } else if (this.slot && !opensSlot(data, this.slot)) {
+        void this.moveSeat(this.slot);
       } else {
         this.setState({ lock: null });
         this.setupPresence();
       }
     });
+  }
+
+  /** Giai vua tach ghe hai mon: sang ma moi cua dung cho dang ngoi, khong bat go lai so */
+  async moveSeat(slot: CodeSlot) {
+    try {
+      this.code = await moveToOwnSeat(this.code, this.uid, slot, this.state.tournamentName);
+      this.watchCode();
+    } catch {
+      this.setState({ lock: 'unlocked' });
+      this.stopPresence();
+    }
   }
 
   exitSession = async () => {

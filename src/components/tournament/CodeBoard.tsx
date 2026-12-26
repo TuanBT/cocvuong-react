@@ -3,11 +3,11 @@ import { toast } from 'react-toastify';
 import Button from '../ui/Button';
 import EmptyState from '../ui/EmptyState';
 import {
-  AccessCode, CodeSlot,
-  arenaName, positionLabel, positionsOfHolder, slotString, spacedCode,
+  AccessCode, OpenPosition, arenaKey, availableSlots,
+  positionsOfHolder, slotLabel, slotString, spacedCode,
   subscribeCode, subscribePrefix, unlockCode,
 } from '../../services/accessCodeService';
-import { ArenaAssignmentKey, parseArenaKey } from '../../services/staffService';
+import { ArenaAssignmentKey, arenaKeyLabel } from '../../services/staffService';
 import { subscribeSlotPresence } from '../../services/firebaseService';
 import type { TournamentId } from '../../types';
 
@@ -23,18 +23,14 @@ interface CodeBoardProps {
 }
 
 interface Cell {
-  code: string;
-  a: number;
-  r: number;
-  /** Nhung o cham diem ma nay mo duoc — thuong la ca doi khang lan thi quyen */
-  slots: CodeSlot[];
+  seat: OpenPosition;
   data: AccessCode | null;
 }
 
 /**
  * Bang ma giam dinh.
  *
- * **Thu duy nhat phai doc to la 2 SO CUA GIAI.** San va vi tri thi giam dinh
+ * **Thu duy nhat phai doc to la 2 SO CUA GIAI.** Mon, san va vi tri thi giam dinh
  * CHAM VAO MAN HINH sau khi go 2 so — khong ai doc, chep hay go 12-24 ma roi
  * rac nua. Ma 4 so day du van con (no la thu that su mo cua o duoi) nhung la
  * chuyen noi bo cua may: bang nay khong hien no ra, vi hien ra la lai co nguoi
@@ -44,8 +40,7 @@ interface Cell {
  * Bang duoc **tinh ra**, khong doc tu mot bang luu san nao: 2 so cua giai +
  * so san + so giam dinh (ca ba nam tren node `accessCode/{2 so}`) la du dung
  * lai chinh xac bo o. Truoc day cho nay doc `tournamentCodeIndex`, mot ban sao
- * khong giu thong tin nao rieng — va vi moi ma nam o ca hai nhanh mon nen con
- * phai khu trung tay.
+ * khong giu thong tin nao rieng.
  */
 const CodeBoard: React.FC<CodeBoardProps> = ({
   tournamentIndex,
@@ -92,19 +87,16 @@ const CodeBoard: React.FC<CodeBoardProps> = ({
   /** Bo o cua giai, tinh thang tu ban thiet ke — khong ton mot vong doc nao */
   const positions = useMemo(() => {
     if (!prefix || !holder?.reserved) return [];
-    const wanted = arenaFilterKey
-      ? new Set(
-        arenaFilterKey.split(',')
-          .map((k) => parseArenaKey(k as ArenaAssignmentKey)?.a)
-          .filter((a): a is number => a !== undefined)
-      )
-      : null;
-    return positionsOfHolder(prefix, holder).filter((p) => !wanted || wanted.has(p.a));
+    const wanted = arenaFilterKey ? new Set(arenaFilterKey.split(',')) : null;
+    return positionsOfHolder(prefix, holder)
+      .filter((p) => !wanted || wanted.has(arenaKey(p.kind, p.a)));
   }, [prefix, holder, arenaFilterKey]);
 
   // Danh sach ma dang hien — bam theo chuoi de khong dang ky lai listener
   // moi lan `positions` doi tham chieu ma noi dung khong doi
-  const codeListKey = useMemo(() => positions.map((p) => p.code).join(','), [positions]);
+  const codeListKey = useMemo(
+    () => [...new Set(positions.map((p) => p.code))].join(','), [positions]
+  );
 
   useEffect(() => {
     const list = codeListKey ? codeListKey.split(',') : [];
@@ -114,25 +106,23 @@ const CodeBoard: React.FC<CodeBoardProps> = ({
     return () => unsubs.forEach((u) => u());
   }, [codeListKey]);
 
-  /** Xep theo san, moi vi tri mot dong */
+  /** Moi mon moi san mot nhom, moi ghe mot dong — `positions` da xep san thu tu */
   const groups = useMemo(() => {
     const map = new Map<string, Cell[]>();
-    for (const p of positions) {
-      const label = arenaName(p.a);
-      const cell: Cell = { code: p.code, a: p.a, r: p.r, slots: p.slots, data: codes[p.code] ?? null };
+    for (const seat of positions) {
+      const label = arenaKeyLabel(arenaKey(seat.kind, seat.a));
       if (!map.has(label)) map.set(label, []);
-      map.get(label)!.push(cell);
+      map.get(label)!.push({ seat, data: codes[seat.code] ?? null });
     }
-    for (const cells of map.values()) cells.sort((a, b) => a.r - b.r);
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], 'vi'));
+    return [...map.entries()];
   }, [positions, codes]);
 
-  const handleUnlock = useCallback(async (cell: Cell) => {
-    setBusy(cell.code);
+  const handleUnlock = useCallback(async (seat: OpenPosition) => {
+    setBusy(seat.code);
     try {
-      await unlockCode(cell.code);
+      await unlockCode(seat.code);
       toast.success(
-        `Đã mở khoá ${positionLabel(cell.a, cell.r)} — bảo giám định chọn lại đúng chỗ này.`
+        `Đã mở khoá ${slotLabel(seat)} — bảo giám định chọn lại đúng chỗ này.`
       );
     } catch {
       toast.error('Không mở khoá được. Kiểm tra lại quyền trên giải này.');
@@ -169,8 +159,8 @@ const CodeBoard: React.FC<CodeBoardProps> = ({
           <p class="num">${spacedCode(prefix)}</p>
         </div>
         <p class="how">Mở app → <b>Vào chấm điểm</b> → gõ <b>${prefix}</b></p>
-        <p class="eg">Rồi chọn <b>sân</b> và <b>số giám định</b> của bạn ngay trên màn hình.</p>
-        <p class="note">Một chỗ ngồi chấm được CẢ đối kháng lẫn thi quyền — chọn môn khi vào.</p>`;
+        <p class="eg">Rồi chọn <b>môn</b>, <b>sân</b> và <b>số giám định</b> của bạn ngay trên màn hình.</p>
+        <p class="note">Đối kháng và thi quyền có chỗ ngồi riêng — chọn đúng môn mình chấm.</p>`;
 
     const win = window.open('', '_blank', 'width=900,height=700');
     if (!win) {
@@ -238,7 +228,7 @@ const CodeBoard: React.FC<CodeBoardProps> = ({
 
           <p className="m-0 mt-4 text-sm sm:text-base text-slate-700 leading-snug">
             Đọc số này cho cả đoàn. Giám định gõ <strong>đúng 2 số</strong>, rồi chọn
-            sân và số của mình ngay trên màn hình.
+            môn, sân và số của mình ngay trên màn hình.
           </p>
 
           <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -266,17 +256,17 @@ const CodeBoard: React.FC<CodeBoardProps> = ({
               <p className="m-0 mb-1.5 text-xs font-medium text-slate-400">{label}</p>
               <div className="border border-slate-200 rounded-control divide-y divide-slate-100
                 overflow-hidden bg-white">
-                {cells.map((cell) => {
-                  // Vi tri co nguoi khi BAT KY o nao cua no dang online — ma dung
-                  // chung mo hai o nhung nguoi cam ma thi chi co mot
-                  const isOnline = cell.slots.some((s) => online.has(slotString(s)));
-                  const claimed = !!cell.data?.claimedUid;
-                  const working = busy === cell.code;
+                {cells.map(({ seat, data }) => {
+                  // Soi theo MA chu khong theo mon: giai chua tach ghe thi bam Mo
+                  // khoa o dong nay la day ca nguoi dang ngoi ben mon kia ra
+                  const isOnline = availableSlots(data).some((s) => online.has(slotString(s)));
+                  const claimed = !!data?.claimedUid;
+                  const working = busy === seat.code;
 
                   return (
-                    <div key={cell.code} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+                    <div key={slotString(seat)} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
                       <span className="w-14 flex-shrink-0 text-sm font-semibold text-slate-700">
-                        GĐ{cell.r + 1}
+                        GĐ{seat.r + 1}
                       </span>
 
                       <span className="flex items-center gap-1.5 text-[11px] min-w-[7.5rem]">
@@ -290,12 +280,6 @@ const CodeBoard: React.FC<CodeBoardProps> = ({
                         </span>
                       </span>
 
-                      {cell.slots.length > 1 && (
-                        <span className="text-[10px] text-slate-400 uppercase tracking-wide">
-                          đối kháng và thi quyền
-                        </span>
-                      )}
-
                       {canManage && (
                         /* Chi co "Mo khoa". Ma sinh ra tu 2 so cua giai nen
                            khong doi le tung o duoc — doi thi doi ca giai, o
@@ -305,7 +289,7 @@ const CodeBoard: React.FC<CodeBoardProps> = ({
                           className="ml-auto"
                           variant={claimed ? 'warning' : 'secondary'}
                           disabled={working || !claimed}
-                          onClick={() => handleUnlock(cell)}
+                          onClick={() => handleUnlock(seat)}
                           icon="fa-solid fa-unlock"
                         >
                           Mở khoá

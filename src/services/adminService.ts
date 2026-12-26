@@ -30,7 +30,7 @@ import {
 import {
   TournamentStatus, TournamentSummary, demoFirst, listAllTournaments,
 } from './tournamentService';
-import { AccessCode, planOf, resolvePrefix, sharedPositions } from './accessCodeService';
+import { getCode, liveCodes, resolvePrefix } from './accessCodeService';
 
 export async function isAdmin(uid: string): Promise<boolean> {
   try {
@@ -291,16 +291,15 @@ export interface AuditFinding {
  * So o cham diem dang mo cua mot giai.
  *
  * Tinh tu ban thiet ke nam tren node 2 so cua giai, khong dem tung node ma:
- * bo o luon la `so san x so giam dinh`, nen doc mot node la du. Truoc day cho
+ * biet so san va so giam dinh la biet bo ma, nen doc mot node la du. Truoc day cho
  * nay keo ca bang chi muc ve roi khu trung — mot cay du lieu chi de ra mot so.
  */
 async function countCodes(t: TournamentId): Promise<number> {
   try {
     const prefix = await resolvePrefix(t);
     if (!prefix) return 0;
-    const holder = (await get(child(ref(database), `accessCode/${prefix}`))).val() as AccessCode | null;
-    if (!holder?.reserved) return 0;
-    return sharedPositions(t, planOf(holder)).length;
+    const holder = await getCode(prefix);
+    return holder?.reserved ? liveCodes(prefix, holder, t).length : 0;
   } catch {
     return -1; // doc khong duoc: khong ket luan gi ca, khac han voi "khong co ma"
   }

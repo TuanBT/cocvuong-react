@@ -17,13 +17,13 @@
  * ## Khong con bang chi muc
  *
  * Truoc day moi ma con duoc chep vao `tournamentCodeIndex/{t}` de chu giai
- * dung lai bang ma. Bang do la thu **tinh ra duoc**: ma cua mot o luon bang
- * `prefix + (san+1) + (vi tri+1)`, nen biet 2 so cua giai va so san / so giam
- * dinh la dung lai duoc ca bang, khong sai mot mach.
+ * dung lai bang ma. Bang do la thu **tinh ra duoc**: ma cua mot o luon la
+ * `seatCode(2 so, mon, san, vi tri)`, nen biet 2 so cua giai va so san / so
+ * giam dinh la dung lai duoc ca bang, khong sai mot mach.
  *
  * Nen gio kho chi giu **nhung gi khong tinh duoc**:
  *   · `accessCode/{prefix}`      2 so cua giai + so san + so giam dinh
- *   · `accessCode/{ma}`          cac slot ma no mo, va may nao dang cam
+ *   · `accessCode/{ma}`          slot ma no mo, va may nao dang cam
  *   · `tournamentCodePrefix/{t}` giai nay mang 2 so nao (chi chu giai va
  *                                giam sat cua giai doc duoc)
  *
@@ -37,14 +37,12 @@ import { database } from '../firebase';
 import type { TournamentId } from '../types';
 
 /**
- * Ma la **4 so**: `[2 so cua giai][san][vi tri giam dinh]`.
- *
- * Vi du giai so 83: San A GD1 = 8311, San A GD2 = 8312, San B GD2 = 8322.
- * So MON khong nam trong ma — giam dinh chon "cham gi" ngay luc vao. Doi lai
- * chu giai chi phai nho **dung mot so** thay vi 12-24 so roi rac.
+ * Ma la **4 so**: `[2 so cua giai][mon va san][vi tri giam dinh]` — xem
+ * `seatCode`. Moi mon mot ma rieng: cung San A, GD1 doi khang va GD1 thi quyen
+ * la hai cai ghe, hai nguoi ngoi cung luc duoc.
  *
  * Hai so cuoi la thu **may ghep**, khong phai thu nguoi go: giam dinh go 2 so
- * dau roi cham chon san va vi tri. Ma van du 4 so vi day la khoa ma security
+ * dau roi cham chon mon, san va vi tri. Ma van du 4 so vi day la khoa ma security
  * rules soi (`claimedUid` + `slot`) — doi no thanh 2 so la ca giai chung mot
  * cua, ai cam so cua giai cung ghi duoc vao moi o.
  *
@@ -56,9 +54,6 @@ import type { TournamentId } from '../types';
  */
 export const PREFIX_LENGTH = 2;
 
-/** Do dai ma day du: 2 so cua giai + 1 so san + 1 so vi tri giam dinh */
-export const SHARED_CODE_LENGTH = PREFIX_LENGTH + 2;
-
 /** Bo cuoc sau ngan nay lan random trung ma da co */
 export const MAX_CODE_ATTEMPTS = 50;
 
@@ -66,8 +61,8 @@ export const MAX_CODE_ATTEMPTS = 50;
 export const CODE_PRESSURE_WARN = 5;
 
 /**
- * Tran cua ma dung chung: `sharedCodeFor` danh cho san va vi tri moi ben DUNG
- * MOT chu so, nen khong bao gio co san thu 3 hay giam dinh thu 6.
+ * Tran cua bo ma: `seatCode` danh cho san va vi tri moi ben DUNG MOT chu so,
+ * va `splitSeats` da chot 1-2 la doi khang, 3-4 la thi quyen.
  */
 export const MAX_ARENAS = 2;
 export const MAX_REFEREES = 5;
@@ -92,7 +87,7 @@ export interface CodeSlot {
 /**
  * Mot node trong kho ma. Hai loai node dung chung mot hinh dang:
  *
- *   · **o cham diem** (`accessCode/8311`) — co `slotCombat` / `slotMartial`
+ *   · **o cham diem** (`accessCode/8311`) — co `slotCombat` HOAC `slotMartial`
  *   · **2 so cua giai** (`accessCode/83`) — co `reserved`, va mang ban thiet
  *     ke cua giai de man chon cho dung lai duoc bang o ma khong can doc them
  *
@@ -116,7 +111,10 @@ export interface AccessCode {
   arenaKey: string;
   claimedUid?: string;
 
-  /** O cham diem: nhung slot ma nay mo. Giam dinh chon mon o man xac nhan. */
+  /**
+   * O cham diem: slot ma nay mo. Mot ma chi mang MOT trong hai — tru giai cap
+   * truoc khi tach ghe, xem `splitSeats`.
+   */
   slotCombat?: string;
   slotMartial?: string;
 
@@ -126,6 +124,14 @@ export interface AccessCode {
   arenas?: number;
   refCombat?: number;
   refMartial?: number;
+  /**
+   * Doi khang va thi quyen da co ma rieng.
+   *
+   * Vang mat = giai cap truoc do: hai mon chung mot ma, ma mot ma chi mot may
+   * giu, nen 3 giam dinh thi ca san chi ngoi duoc 3 nguoi cho CA HAI mon. Giai
+   * do van vao cham duoc nhu cu, cho toi khi `syncTournamentCodes` chay lai.
+   */
+  splitSeats?: boolean;
 }
 
 export interface CodeSession {
@@ -179,15 +185,12 @@ export function slotLabel(s: CodeSlot): string {
   return `${kindName(s.kind)} · ${arenaName(s.a)} · GĐ${s.r + 1}`;
 }
 
-/** "Sân B · GĐ2" — ma dung chung khong biet mon, mon do giam dinh chon */
+/** "Sân B · GĐ2" — cho nhung man da noi ro dang cham mon gi */
 export function positionLabel(a: number, r: number): string {
   return `${arenaName(a)} · GĐ${r + 1}`;
 }
 
-/**
- * Nhung o cham diem mot ma mo duoc — mot hoac hai (doi khang / thi quyen)
- * cung san cung vi tri. Day chinh la cai giam dinh phai chon luc vao.
- */
+/** Nhung o cham diem mot ma mo duoc — mot, hoac hai voi giai chua tach ghe */
 export function availableSlots(data: AccessCode | null): CodeSlot[] {
   if (!data || data.reserved) return [];
   const out: CodeSlot[] = [];
@@ -198,6 +201,11 @@ export function availableSlots(data: AccessCode | null): CodeSlot[] {
   return out;
 }
 
+/** Ma nay co mo dung o do khong */
+export function opensSlot(data: AccessCode | null, slot: CodeSlot): boolean {
+  return availableSlots(data).some((s) => slotString(s) === slotString(slot));
+}
+
 /** Tach chu so de doc to cho nhau nghe: "30" -> "3 0" */
 export function spacedCode(code: string): string {
   return code.split('').join(' ');
@@ -206,16 +214,16 @@ export function spacedCode(code: string): string {
 // ==================== Sinh ma ====================
 
 /**
- * Ma cua mot o: `[2 so cua giai][san][vi tri]`.
+ * Ma cua mot ghe: `[2 so cua giai][mon va san][vi tri]`.
  *
- * San va vi tri deu **dem tu 1** cho de doc to: San A = 1, San B = 2;
- * GD1 = 1. Toi da 2 san x 5 giam dinh nen luon vua dung mot chu so.
+ * Chu so thu ba: doi khang San A/B = 1/2, thi quyen San A/B = 3/4. Vi tri dem
+ * tu 1. Giai 83: doi khang San A GD1 = 8311, thi quyen San A GD1 = 8331.
  */
-export function sharedCodeFor(prefix: string, a: number, r: number): string {
-  return `${prefix}${a + 1}${r + 1}`;
+export function seatCode(prefix: string, kind: ArenaKind, a: number, r: number): string {
+  return `${prefix}${(kind === 'combat' ? 1 : 1 + MAX_ARENAS) + a}${r + 1}`;
 }
 
-/** 2 so dau cua mot ma dung chung, de hien "Số của giải: 83" */
+/** 2 so cua giai nam o dau moi ma */
 export function prefixOf(code: string): string {
   return code.slice(0, PREFIX_LENGTH);
 }
@@ -260,18 +268,6 @@ export interface TournamentCodePlan {
   useArenaB: boolean;
 }
 
-/** Mot o cua bang ma: mot vi tri giam dinh, dung duoc cho 1-2 mon */
-export interface SharedPosition {
-  t: TournamentId;
-  a: number;
-  r: number;
-  /**
-   * Nhung mon vi tri nay co that. Doi khang 5 giam dinh ma thi quyen 3 thi
-   * GD4 va GD5 chi cham duoc doi khang — khong bay ra cho ho chon thi quyen.
-   */
-  kinds: ArenaKind[];
-}
-
 function clampPlan(plan: TournamentCodePlan): TournamentCodePlan {
   return {
     combatReferees: Math.max(0, Math.min(MAX_REFEREES, plan.combatReferees)),
@@ -280,17 +276,15 @@ function clampPlan(plan: TournamentCodePlan): TournamentCodePlan {
   };
 }
 
-export function sharedPositions(t: TournamentId, plan: TournamentCodePlan): SharedPosition[] {
+/** Moi ghe giam dinh cua giai: doi khang truoc, roi thi quyen; trong moi mon xep theo san */
+export function seatsOf(t: TournamentId, plan: TournamentCodePlan): CodeSlot[] {
   const p = clampPlan(plan);
   const arenas = p.useArenaB ? [0, 1] : [0];
-  const most = Math.max(p.combatReferees, p.martialReferees);
-  const out: SharedPosition[] = [];
-  for (const a of arenas) {
-    for (let r = 0; r < most; r++) {
-      const kinds: ArenaKind[] = [];
-      if (r < p.combatReferees) kinds.push('combat');
-      if (r < p.martialReferees) kinds.push('martial');
-      if (kinds.length) out.push({ t, a, r, kinds });
+  const out: CodeSlot[] = [];
+  for (const kind of ['combat', 'martial'] as ArenaKind[]) {
+    const referees = kind === 'combat' ? p.combatReferees : p.martialReferees;
+    for (const a of arenas) {
+      for (let r = 0; r < referees; r++) out.push({ t, kind, a, r });
     }
   }
   return out;
@@ -323,6 +317,23 @@ function planFields(plan: TournamentCodePlan): Pick<AccessCode, 'arenas' | 'refC
     refCombat: p.combatReferees,
     refMartial: p.martialReferees,
   };
+}
+
+/**
+ * Ma DANG CO THAT cua mot ghe.
+ *
+ * Giai chua tach ghe thi ghe thi quyen van nam chung ma voi ghe doi khang cung
+ * san cung vi tri. Khong biet node 2 so thi coi nhu da tach: bo ma moi trum len
+ * bo ma cu nen don theo no la khong sot.
+ */
+function liveCode(prefix: string, holder: AccessCode | null, seat: CodeSlot): string {
+  const kind = holder && !holder.splitSeats ? 'combat' : seat.kind;
+  return seatCode(prefix, kind, seat.a, seat.r);
+}
+
+/** Moi ma cham diem dang co that cua giai, khong trung lap */
+export function liveCodes(prefix: string, holder: AccessCode | null, t: TournamentId): string[] {
+  return [...new Set(seatsOf(t, planOf(holder)).map((seat) => liveCode(prefix, holder, seat)))];
 }
 
 // ==================== 2 so cua giai ====================
@@ -368,24 +379,15 @@ export interface EnsureCodesResult {
 }
 
 /**
- * Payload cua mot o cham diem.
- *
- * `arenaKey` lay theo mon dau tien co that o vi tri nay — rules chi dung no de
- * tra phan cong giam sat, ma giam sat duoc phan cong san nao thi duoc ca hai
- * mon cua san do.
+ * Payload cua mot ghe. `arenaKey` dung mon cua ghe do: rules tra no de biet
+ * giam sat nao duoc Mo khoa.
  */
-function positionPayload(pos: SharedPosition): AccessCode {
-  const payload: AccessCode = {
-    tKey: pos.t,
-    arenaKey: arenaKey(pos.kinds[0], pos.a),
+function seatPayload(seat: CodeSlot): AccessCode {
+  return {
+    tKey: seat.t,
+    arenaKey: arenaKey(seat.kind, seat.a),
+    [seat.kind === 'combat' ? 'slotCombat' : 'slotMartial']: slotString(seat),
   };
-  if (pos.kinds.includes('combat')) {
-    payload.slotCombat = slotString({ t: pos.t, kind: 'combat', a: pos.a, r: pos.r });
-  }
-  if (pos.kinds.includes('martial')) {
-    payload.slotMartial = slotString({ t: pos.t, kind: 'martial', a: pos.a, r: pos.r });
-  }
-  return payload;
 }
 
 function holderPayload(t: TournamentId, prefix: string, plan: TournamentCodePlan): AccessCode {
@@ -393,6 +395,7 @@ function holderPayload(t: TournamentId, prefix: string, plan: TournamentCodePlan
     reserved: true,
     tKey: t,
     arenaKey: arenaKey('combat', 0),
+    splitSeats: true,
     ...planFields(plan),
   };
 }
@@ -403,15 +406,16 @@ function sameHolder(has: AccessCode | null, want: AccessCode): boolean {
     && has.reserved === true
     && has.tKey === want.tKey
     && has.arenaKey === want.arenaKey
+    && has.splitSeats === want.splitSeats
     && has.arenas === want.arenas
     && has.refCombat === want.refCombat
     && has.refMartial === want.refMartial;
 }
 
 /** Node ma nay da dung hinh dang can co chua */
-function upToDate(data: AccessCode | null, pos: SharedPosition): boolean {
-  if (!data || data.tKey !== pos.t) return false;
-  const want = positionPayload(pos);
+function upToDate(data: AccessCode | null, seat: CodeSlot): boolean {
+  if (!data || data.tKey !== seat.t) return false;
+  const want = seatPayload(seat);
   return data.slotCombat === want.slotCombat
     && data.slotMartial === want.slotMartial
     && data.arenaKey === want.arenaKey
@@ -427,18 +431,13 @@ function upToDate(data: AccessCode | null, pos: SharedPosition): boolean {
  * cham diem khong con ai nhin — mot cua vao thua nam mo giua giai.
  *
  * Biet ban cu thi biet chinh xac o nao tung ton tai, nen chi ra lenh xoa dung
- * nhung o do. Doan bua ca luoi 2x5 thi phan lon lenh xoa roi vao node khong co
+ * nhung o do. Doan bua ca luoi thi phan lon lenh xoa roi vao node khong co
  * that, ma rules chan xoa node khong con `tKey` — loi do khong lam hong gi
  * nhung in day mot mau canh bao ra console.
  */
-function staleCodes(prefix: string, before: TournamentCodePlan, after: SharedPosition[], t: TournamentId): string[] {
-  const live = new Set(after.map((p) => sharedCodeFor(prefix, p.a, p.r)));
-  const out: string[] = [];
-  for (const pos of sharedPositions(t, before)) {
-    const code = sharedCodeFor(prefix, pos.a, pos.r);
-    if (!live.has(code)) out.push(code);
-  }
-  return out;
+function staleCodes(prefix: string, holder: AccessCode, after: CodeSlot[], t: TournamentId): string[] {
+  const live = new Set(after.map((seat) => seatCode(prefix, seat.kind, seat.a, seat.r)));
+  return liveCodes(prefix, holder, t).filter((code) => !live.has(code));
 }
 
 /**
@@ -450,7 +449,8 @@ function staleCodes(prefix: string, before: TournamentCodePlan, after: SharedPos
  * "khong co ma nay".
  *
  * Ghi mot luot: node 2 so cua giai, cac o phai cap, con tro `tournamentCodePrefix`
- * va cac o phai go — tat ca trong dung MOT lenh `update`. Truoc day day la ba
+ * va cac o phai go — tat ca trong dung MOT lenh `update`. Giai chua tach ghe
+ * cung len kieu moi ngay trong lenh do. Truoc day day la ba
  * bon vong di-ve noi tiep, va node chi muc bi doc lai bon lan trong cung mot
  * luot cap ma.
  */
@@ -477,7 +477,8 @@ export async function syncTournamentCodes(
     if (!prefix) throw new CodePoolFullError();
   }
 
-  const positions = sharedPositions(t, plan);
+  const seats = seatsOf(t, plan);
+  const codes = seats.map((seat) => seatCode(prefix!, seat.kind, seat.a, seat.r));
 
   // Doc node 2 so cua giai va cac o hien co TRONG MOT VONG.
   //
@@ -485,14 +486,11 @@ export async function syncTournamentCodes(
   // xa la ngoi cho vai giay cho mot viec von chi ton mot vong. Loi doc thi de
   // no vang ra — doc hong ma coi nhu "chua co" la ghi de len ma cua giai khac.
   const [holder, pointer, existing] = fresh
-    ? [null, null, positions.map(() => null)]
+    ? [null, null, seats.map(() => null)]
     : await Promise.all([
       get(child(ref(database), `accessCode/${prefix}`)).then((s) => s.val() as AccessCode | null),
       get(child(ref(database), `${PREFIX_PATH}/${t}`)).then((s) => s.val() as string | null),
-      Promise.all(positions.map((pos) =>
-        get(child(ref(database), `accessCode/${sharedCodeFor(prefix!, pos.a, pos.r)}`))
-          .then((s) => s.val() as AccessCode | null)
-      )),
+      Promise.all(codes.map((code) => getCode(code))),
     ]);
 
   // Giai khac dang giu 2 so nay — de nguyen, ghi de la cuop cua ho
@@ -505,14 +503,15 @@ export async function syncTournamentCodes(
   if (pointer !== prefix) writes[`${PREFIX_PATH}/${t}`] = prefix;
 
   let created = 0;
-  positions.forEach((pos, i) => {
-    if (upToDate(existing[i], pos)) return;
+  seats.forEach((seat, i) => {
+    if (upToDate(existing[i], seat)) return;
     // Giu nguyen may dang cam o nay: doi 3 lon 5 giam dinh giua giai khong
-    // duoc day nguoi dang cham ra khoi ban cua ho
+    // duoc day nguoi dang cham ra khoi ban cua ho. Luc tach ghe cung vay — nguoi
+    // cham quyen con phai cam ma cu cho toi khi may ho tu doi, xem `moveToOwnSeat`
     const keepClaim = existing[i]?.claimedUid;
-    const payload = positionPayload(pos);
+    const payload = seatPayload(seat);
     if (keepClaim) payload.claimedUid = keepClaim;
-    writes[`accessCode/${sharedCodeFor(prefix!, pos.a, pos.r)}`] = payload;
+    writes[`accessCode/${codes[i]}`] = payload;
     created++;
   });
 
@@ -522,7 +521,7 @@ export async function syncTournamentCodes(
   // Quan trong hon la khong duoc DOAN: mot lenh xoa nham vao node khong co that
   // bi rules tu choi, ma `update` nhieu duong la mot khoi — mot duong hong thi
   // ca khoi truot, va ca luot cap ma roi xuong duong ghi tung o.
-  const stale = holder ? staleCodes(prefix, planOf(holder), positions, t) : [];
+  const stale = holder ? staleCodes(prefix, holder, seats, t) : [];
   for (const code of stale) writes[`accessCode/${code}`] = null;
 
   // Luu thiet dat ma khong dong den so giam dinh la truong hop THUONG GAP
@@ -530,7 +529,7 @@ export async function syncTournamentCodes(
   // cai gia tri cu, mot luot ghi Firebase cho moi lan bam luu.
   if (!Object.keys(writes).length) {
     return {
-      created: 0, kept: positions.length, removed: 0,
+      created: 0, kept: seats.length, removed: 0,
       maxRetries: retries, poolPressure: false, prefix,
     };
   }
@@ -548,12 +547,32 @@ export async function syncTournamentCodes(
 
   return {
     created,
-    kept: positions.length - created,
+    kept: seats.length - created,
     removed: stale.length,
     maxRetries: retries,
     poolPressure: retries >= CODE_PRESSURE_WARN,
     prefix,
   };
+}
+
+/**
+ * Tach ghe cho giai cap truoc khi doi khang va thi quyen co ma rieng.
+ *
+ * Trang Thiet dat goi moi lan mo mot giai: bo ma chi chay lai khi doi so giam
+ * dinh hay so san, nen khong co ham nay thi giai dang mo giu ghe chung mai.
+ * Giai chua co so (chua mo, da dong) thi de yen — khong tu tay cap so moi.
+ */
+export async function splitLegacySeats(
+  t: TournamentId,
+  plan: TournamentCodePlan,
+  ownerUid: string
+): Promise<boolean> {
+  const prefix = await resolvePrefix(t);
+  if (!prefix) return false;
+  const holder = await getCode(prefix);
+  if (!holder?.reserved || holder.tKey !== t || holder.splitSeats) return false;
+  await syncTournamentCodes(t, plan, ownerUid, prefix);
+  return true;
 }
 
 /**
@@ -606,11 +625,8 @@ export async function revokeTournamentCodes(t: TournamentId): Promise<number> {
     [`${PREFIX_PATH}/${t}`]: null,
     [`tournamentCodeIndex/${t}`]: null,
   };
-  let n = 1;
-  for (const pos of sharedPositions(t, planOf(holder))) {
-    writes[`accessCode/${sharedCodeFor(prefix, pos.a, pos.r)}`] = null;
-    n++;
-  }
+  const codes = liveCodes(prefix, holder, t);
+  for (const code of codes) writes[`accessCode/${code}`] = null;
 
   try {
     await update(ref(database), writes);
@@ -619,7 +635,7 @@ export async function revokeTournamentCodes(t: TournamentId): Promise<number> {
       await remove(ref(database, path)).catch(() => undefined);
     }
   }
-  return n;
+  return codes.length + 1;
 }
 
 // ==================== Doc kho ma ====================
@@ -644,38 +660,25 @@ export function subscribeCode(code: string, cb: (data: AccessCode | null) => voi
 
 // ==================== Tu so cua giai ra o cham diem ====================
 
-/** Mot o cham diem chon duoc tu man hinh, sau khi go 2 so cua giai */
-export interface OpenPosition {
-  a: number;
-  r: number;
+/** Mot ghe chon duoc tu man hinh, sau khi go 2 so cua giai */
+export interface OpenPosition extends CodeSlot {
   code: string;
-  /** Nhung mon o nay cham duoc — 2 thi con phai hoi giam dinh mot cau */
-  slots: CodeSlot[];
-  /** Da co may khac cam o nay */
+  /** Da co may khac cam ghe nay */
   claimedUid?: string;
 }
 
-/** O cham diem cua mot vi tri, dung tu ban thiet ke — chua biet ai dang cam */
-function openPositionOf(prefix: string, pos: SharedPosition): OpenPosition {
-  return {
-    a: pos.a,
-    r: pos.r,
-    code: sharedCodeFor(prefix, pos.a, pos.r),
-    slots: pos.kinds.map((kind) => ({ t: pos.t, kind, a: pos.a, r: pos.r })),
-  };
-}
-
-/** Bo o cua mot giai, dung thang tu node 2 so cua giai — khong ton vong doc nao */
+/** Bo ghe cua mot giai, dung thang tu node 2 so cua giai — khong ton vong doc nao */
 export function positionsOfHolder(prefix: string, holder: AccessCode): OpenPosition[] {
-  return sharedPositions(holder.tKey, planOf(holder)).map((pos) => openPositionOf(prefix, pos));
+  return seatsOf(holder.tKey, planOf(holder))
+    .map((seat) => ({ ...seat, code: liveCode(prefix, holder, seat) }));
 }
 
 /**
  * Giai co nhung o cham diem nao, va o nao dang co may cam.
  *
  * Bo o thi **tinh ra** tu ba con so nam san tren node 2 so cua giai — truoc
- * day cho nay do cung ca luoi 2x5 = 10 to hop, nen giai mot san ba giam dinh
- * ton 7 vong di-ve chi de nghe tra loi "khong co".
+ * day cho nay do cung ca luoi, nen giai mot san ba giam dinh ton 7 vong di-ve
+ * chi de nghe tra loi "khong co".
  *
  * Con phai doc that la trang thai "o nay ai dang cam" — thu duy nhat khong
  * tinh ra duoc. Doc mot vong song song cho dung nhung o co that.
@@ -696,10 +699,7 @@ export async function positionsForPrefix(prefix: string, holder: AccessCode): Pr
  */
 export async function refreshPosition(pos: OpenPosition): Promise<OpenPosition | null> {
   const data = await getCode(pos.code);
-  if (!data || data.reserved) return null;
-  const slots = availableSlots(data);
-  if (!slots.length) return null;
-  return { ...pos, slots, claimedUid: data.claimedUid };
+  return data && opensSlot(data, pos) ? { ...pos, claimedUid: data.claimedUid } : null;
 }
 
 // ==================== Claim / mo khoa ====================
@@ -731,8 +731,8 @@ export async function claimCode(
     throw new CodeError('not-found', 'Số không đúng. Kiểm tra lại giúp — số do giám sát đọc cho.');
   }
 
-  // Ma mo duoc 2 o (doi khang / thi quyen). Khong tu chon ho: vao nham mon la
-  // ca ban diem do vao lam khac, khong ai nhin ra ngay duoc.
+  // Ma cua giai chua tach ghe mo duoc ca hai mon. Khong tu chon ho: vao nham mon
+  // la ca ban diem do vao lam khac, khong ai nhin ra ngay duoc.
   const options = availableSlots(data);
   const target = chosen ? options.find((s) => slotString(s) === slotString(chosen)) : options[0];
   if (!target || (options.length > 1 && !chosen)) {
@@ -752,6 +752,25 @@ export async function claimCode(
 
   await set(ref(database, `codeSession/${uid}`), { code, slot: slotString(target) });
   return { ...data, claimedUid: uid };
+}
+
+/**
+ * Giai vua tach ghe: doi phien thi quyen dang chay sang ma rieng cua dung cho do.
+ *
+ * Phien nay sinh ra tu hoi hai mon con chung ma. Khong doi thi nguoi cham quyen
+ * van giu ghe DOI KHANG, con ghe quyen cua ho lai hien la trong cho may khac
+ * vao. Loi `taken` nghia la da co may khac ngoi vao cho do that.
+ */
+export async function moveToOwnSeat(
+  oldCode: string,
+  uid: string,
+  slot: CodeSlot,
+  tournamentName: string
+): Promise<string> {
+  const code = seatCode(prefixOf(oldCode), slot.kind, slot.a, slot.r);
+  await claimCode(code, uid, slot);
+  cacheSession({ code, slot: slotString(slot), tournamentName });
+  return code;
 }
 
 /**

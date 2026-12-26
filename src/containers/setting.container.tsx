@@ -22,7 +22,7 @@ import {
 import type { TournamentId } from '../types';
 import {
   PREFIX_LENGTH, TournamentCodePlan,
-  isPrefixFree, reissueTournamentCodes, resolvePrefix, spacedCode, syncTournamentCodes,
+  isPrefixFree, reissueTournamentCodes, resolvePrefix, spacedCode, splitLegacySeats, syncTournamentCodes,
 } from '../services/accessCodeService';
 import { isAdmin } from '../services/adminService';
 import { pageOf, paginate } from '../utils/pagination';
@@ -317,8 +317,20 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
         showCautionBoxCombat: this.settingObj.combat.isShowCautionBox,
         prioritizeUnitNameCombat: this.settingObj.combat.isPrioritizeUnitName || false,
         saveState: 'idle',
-      });
+      }, () => void this.splitSeats(index));
     });
+  }
+
+  /** Giai cap truoc khi doi khang va thi quyen co ghe rieng: mo ra la tach luon */
+  async splitSeats(index: TournamentId) {
+    if (this.index !== index) return;
+    try {
+      if (await splitLegacySeats(index, this.codePlan, this.props.user.uid)) {
+        toast.info('Đối kháng và thi quyền giờ có chỗ ngồi riêng — số của giải giữ nguyên.');
+      }
+    } catch {
+      /* mang chap chon: giai van cham duoc kieu cu, lan mo sau thu lai */
+    }
   }
 
   /** Doc lai dong tom tat sau khi doi trang thai / cong tac */
@@ -1054,7 +1066,7 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
             <SectionCard title="Bảng mã giám định" icon="fa-solid fa-key" tone="neutral">
               <p className="text-sm text-slate-500 mt-0 mb-4">
                 Chỉ cần đọc <strong>số của giải</strong> cho cả đoàn — giám định gõ 2 số đó rồi
-                tự chọn sân và số của mình. In tờ số ra dán ở bàn là xong.
+                tự chọn môn, sân và số của mình. In tờ số ra dán ở bàn là xong.
               </p>
 
               {this.renderPrefix()}
