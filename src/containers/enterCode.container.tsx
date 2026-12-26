@@ -59,6 +59,8 @@ function onlyArena(positions: OpenPosition[], kind: ArenaKind | null): number | 
 interface EnterCodeContainerState {
   phase: Phase;
   uid: string;
+  /** Phien an danh thi moi trinh duyet mot uid; tai khoan Google thi nhieu may chung mot uid */
+  isAnonymous: boolean;
   value: string;
   error: string;
   picking: Picking | null;
@@ -93,6 +95,7 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
   state: EnterCodeContainerState = {
     phase: 'signing-in',
     uid: '',
+    isAnonymous: true,
     value: '',
     error: '',
     picking: null,
@@ -118,9 +121,9 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
     this.setState({ phase: 'signing-in', error: '' });
 
     let uid = '';
+    let isAnonymous = true;
     try {
-      const user = await ensureAnonymous();
-      uid = user.uid;
+      ({ uid, isAnonymous } = await ensureAnonymous());
     } catch {
       this.setState({
         phase: 'auth-failed',
@@ -142,14 +145,14 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
       privateModeWarning = true;
     }
 
-    // Da co phien roi thi vao thang, khong hoi lai
+    // Trinh duyet nay dang ngoi do mot ghe thi vao thang, khong hoi lai
     const session = await resolveRefereeSession(uid);
     if (session) {
       this.go(session.slot.kind === 'combat' ? '/giam-dinh-doi-khang' : '/giam-dinh-thi-quyen');
       return;
     }
 
-    this.setState({ phase: 'keypad', uid, privateModeWarning });
+    this.setState({ phase: 'keypad', uid, isAnonymous, privateModeWarning });
   }
 
   handleChange = (value: string) => {
@@ -381,7 +384,7 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
   }
 
   renderPick(picking: Picking) {
-    const { busy, uid } = this.state;
+    const { busy, uid, isAnonymous } = this.state;
 
     // Buoc 1 — mon. Giai mot mon khong bao gio thay man nay.
     if (!picking.kind) {
@@ -462,7 +465,7 @@ class EnterCodeContainer extends Component<EnterCodeContainerProps, EnterCodeCon
               <span className="block text-2xl font-black">GĐ{pos.r + 1}</span>
               {(taken || mine) && (
                 <span className="block mt-1 text-[10px] uppercase tracking-wide">
-                  {mine ? 'máy này' : 'đang có người'}
+                  {taken ? 'đang có người' : isAnonymous ? 'máy này' : 'tài khoản của bạn'}
                 </span>
               )}
             </button>

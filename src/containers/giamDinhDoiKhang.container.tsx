@@ -9,7 +9,7 @@ import { setSlotPresence } from '../services/firebaseService';
 import { ensureAnonymous } from '../services/authService';
 import { displayTournamentName } from '../services/demoService';
 import {
-  AccessCode, CodeSlot, clearSession, resolveRefereeSession,
+  AccessCode, CodeSlot, leaveSeat, reclaimSession, resolveRefereeSession,
   slotLabel, slotString, subscribeCode,
 } from '../services/accessCodeService';
 
@@ -169,6 +169,7 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
       ready: true,
     });
 
+    void reclaimSession(session).catch(() => undefined);
     this.watchCode();
     this.main();
     this.attachArenaListeners();
@@ -203,7 +204,10 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
   }
 
   exitSession = async () => {
-    await clearSession(this.uid).catch(() => undefined);
+    // Ngung theo doi truoc: chinh minh tra ghe ma de no hien "Ma da duoc mo khoa"
+    this.unsubCode?.();
+    this.unsubCode = null;
+    await leaveSeat(this.uid, this.code).catch(() => undefined);
     this.goToEnterCode();
   };
 

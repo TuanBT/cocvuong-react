@@ -33,7 +33,7 @@
 import {
   ref, get, set, update, remove, child, onValue, off,
 } from '../firebaseDb';
-import { database } from '../firebase';
+import { auth, database } from '../firebase';
 import type { TournamentId } from '../types';
 
 /**
@@ -139,7 +139,7 @@ export interface CodeSession {
   slot: string;
 }
 
-/** Ban sao cuc bo cua phien — de mo lai duoc khi mat mang */
+/** Ghe ma CHINH trinh duyet nay dang ngoi — xem `resolveRefereeSession` */
 export interface CachedSession {
   code: string;
   slot: string;
@@ -801,26 +801,37 @@ export async function getSession(uid: string): Promise<CodeSession | null> {
 }
 
 /**
- * Chan uid rong o day chu khong o cho goi.
+ * Giam dinh bam Thoat: tra ghe cho nguoi khac ngoi, roi xoa phien.
  *
- * `codeSession/${''}` la duong dan `codeSession/` — tro thang vao node goc, tuc
- * la xoa phien cua MOI NGUOI. Rules chan viec do, nhung mot ham xoa khong duoc
- * phep dua vao rules de khoi hong.
+ * Khong tra ghe thi ai cham nham GD1 roi thoat ra chon GD2 se bo lai GD1 "dang
+ * co nguoi" — nguoi ngoi GD1 that phai di tim giam sat xin Mo khoa.
+ *
+ * Phai doc lai truoc khi xoa, ca hai node: ghe co the vua duoc Mo khoa va may
+ * khac da ngoi vao (chu giai xoa duoc `claimedUid` cua nguoi khac, rules khong
+ * can), con phien thi may khac cung tai khoan Google co the da mo ghe khac.
+ *
+ * Chan uid rong o day chu khong o cho goi: `codeSession/${''}` la duong dan
+ * `codeSession/` — tro thang vao node goc, tuc la xoa phien cua MOI NGUOI. Rules
+ * chan viec do, nhung mot ham xoa khong duoc phep dua vao rules de khoi hong.
  */
-export async function clearSession(uid: string): Promise<void> {
+export async function leaveSeat(uid: string, code: string): Promise<void> {
   clearCachedSession();
-  if (!uid) return;
-  await remove(ref(database, `codeSession/${uid}`));
+  if (!uid || !code) return;
+
+  const [seat, session] = await Promise.all([getCode(code), getSession(uid)]);
+  await Promise.all([
+    seat?.claimedUid === uid ? unlockCode(code) : undefined,
+    session?.code === code ? remove(ref(database, `codeSession/${uid}`)) : undefined,
+  ]);
 }
 
-// ==================== Ban sao cuc bo (mo lai khi mat mang) ====================
+// ==================== Ghe cua trinh duyet nay ====================
 
-/**
- * Mat khau cu duoc cache 6 tieng nen mat mang van vao duoc man cham diem.
- * Ban moi khong duoc kem hon: cache lai `slot` de vao thang, ghi vao hang doi
- * cua `offlineService`.
- */
+/** Ban trong bo nho, cho trinh duyet khoa localStorage: khong co no thi vua chon ghe xong lai bi day ve `/gd` */
+let sessionInMemory: CachedSession | null = null;
+
 export function cacheSession(s: CachedSession): void {
+  sessionInMemory = s;
   try {
     localStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(s));
   } catch {
@@ -831,13 +842,14 @@ export function cacheSession(s: CachedSession): void {
 export function getCachedSession(): CachedSession | null {
   try {
     const raw = localStorage.getItem(SESSION_CACHE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    return raw ? JSON.parse(raw) : sessionInMemory;
   } catch {
-    return null;
+    return sessionInMemory;
   }
 }
 
 export function clearCachedSession(): void {
+  sessionInMemory = null;
   try {
     localStorage.removeItem(SESSION_CACHE_KEY);
   } catch {
@@ -852,16 +864,21 @@ export interface RefereeSession {
   code: string;
   slot: CodeSlot;
   tournamentName: string;
-  /** True khi doc tu ban sao cuc bo vi khong ra duoc mang */
-  fromCache: boolean;
 }
 
 /**
- * Lay phien cham diem hien tai cho man giam dinh.
+ * Ghe ma trinh duyet nay dang ngoi do, de tai lai trang la vao thang.
  *
- * Uu tien DB (biet duoc ma da bi mo khoa hay giai da dong chua). Khong ra duoc
- * mang thi dung ban sao cuc bo — mat khau cu cache 6 tieng nen mat mang van vao
- * duoc; ban moi khong duoc kem hon.
+ * Hoi CHINH trinh duyet nay chu khong hoi `codeSession/{uid}`: mot tai khoan
+ * Google mo tren dien thoai va may tinh la cung mot uid, chung mot phien. Hoi DB
+ * thi may tinh vao thang ghe cua dien thoai ma khong hoi so, con dien thoai tai
+ * lai trang thi nhay sang ghe may tinh vua chon.
+ *
+ * Phien an danh thi moi trinh duyet mot uid rieng, nen mat ban ghi o trinh duyet
+ * van doc lai tu DB duoc.
+ *
+ * Ghe con giu duoc khong thi `subscribeCode` o man cham tra loi. O day khong cho
+ * mang: SDK treo lenh doc cho toi khi co mang lai.
  */
 export async function resolveRefereeSession(
   uid: string,
@@ -869,40 +886,34 @@ export async function resolveRefereeSession(
 ): Promise<RefereeSession | null> {
   if (!uid) return null;
 
-  let code: string | null = null;
-  let slotRaw: string | null = null;
-  let fromCache = false;
-
-  try {
-    const s = await getSession(uid);
-    if (s) {
-      code = s.code;
-      slotRaw = s.slot;
-    }
-  } catch {
-    /* khong doc duoc DB — roi xuong ban sao cuc bo */
+  let held: CodeSession | null = getCachedSession();
+  let tournamentName = getCachedSession()?.tournamentName || '';
+  if (!held && auth.currentUser?.isAnonymous) {
+    held = await getSession(uid).catch(() => null);
   }
 
-  const cached = getCachedSession();
-  if (!code && cached) {
-    code = cached.code;
-    slotRaw = cached.slot;
-    fromCache = true;
-  }
-
-  const slot = parseSlot(slotRaw);
-  if (!code || !slot) return null;
+  const slot = parseSlot(held?.slot);
+  if (!held?.code || !slot) return null;
   if (expectKind && slot.kind !== expectKind) return null;
 
-  let tournamentName = cached?.tournamentName || '';
-  if (!fromCache) {
-    try {
-      const snap = await get(child(ref(database), `tournament/${slot.t}/setting/tournamentName`));
-      tournamentName = snap.val() || tournamentName;
-    } catch {
-      /* giu ten tu ban sao */
-    }
+  if (!tournamentName) {
+    const snap = await get(child(ref(database), `tournament/${slot.t}/setting/tournamentName`)).catch(() => null);
+    tournamentName = snap?.val() || '';
   }
 
-  return { uid, code, slot, tournamentName, fromCache };
+  return { uid, code: held.code, slot, tournamentName };
+}
+
+/**
+ * Tro `codeSession` ve lai ghe nay khi man cham vua mo.
+ *
+ * Rules doc node do de cho ghi diem, ma moi tai khoan chi co mot: may khac cung
+ * tai khoan Google vua chon ghe khac hoac vua Thoat thi diem o day bi tu choi.
+ * Ghe khong con la cua minh thi rules chan lenh nay, man cham tu bao mo khoa.
+ */
+export async function reclaimSession({ uid, code, slot }: RefereeSession): Promise<void> {
+  const want: CodeSession = { code, slot: slotString(slot) };
+  const now = await getSession(uid);
+  if (now?.code === want.code && now.slot === want.slot) return;
+  await set(ref(database, `codeSession/${uid}`), want);
 }

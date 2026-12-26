@@ -166,10 +166,11 @@
         // Giám định tự nhận mã về máy mình; đã có người giữ thì chặn — đúng
         // cái lỗi "hai người gõ trùng một mã" cần chặn.
         //
-        // Chỉ CẤP được quyền, không thu lại được: giám sát bấm "Mở khoá" xoá
-        // trường này bằng quyền ghi ở nhánh cha bên trên.
+        // Chính người đang giữ xoá được, để bấm Thoát là trả ghế. Ghế của
+        // người khác thì không: giám sát bấm "Mở khoá" xoá bằng quyền ghi ở
+        // nhánh cha bên trên.
         "claimedUid": {
-          ".write": "newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid)"
+          ".write": "auth != null && (data.val() === auth.uid || !data.exists()) && (newData.val() === auth.uid || !newData.exists())"
         }
       }
     },

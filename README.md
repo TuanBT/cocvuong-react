@@ -74,8 +74,7 @@ việc khác nghĩa hẳn thì giữa giải không ai biết tiếng vừa rồ
 notification: không mở app thì không thấy đơn, và đó là giới hạn thật.
 
 **Giám định không đi qua tầng nào cả.** Ở `/gd` họ gõ **đúng 2 số của giải**,
-chạm chọn môn, sân và số giám định của mình, rồi màn chấm điểm tự đọc phiên từ
-`codeSession`:
+chạm chọn môn, sân và số giám định của mình, rồi vào thẳng màn chấm điểm:
 
 ```
 mã = [2 số của giải][môn và sân][vị trí giám định]
@@ -96,6 +95,15 @@ Một mã là **một ô chấm điểm đã được trói sẵn** — vào là
 một chữ số thì không còn rơi vào bàn chấm thật của người khác được nữa. Mã được
 "claim" bằng `claimedUid`, và security rules đọc `slot` từ `codeSession` để
 quyết định cho ghi ở đâu — không tự bịa `slot` được.
+
+**Ghế nhớ theo từng trình duyệt.** Tải lại trang thì vào thẳng ghế đang ngồi;
+trình duyệt chưa ngồi ghế nào thì luôn hỏi số, kể cả khi cùng tài khoản Google
+với một máy khác đang chấm. Bấm **Thoát** là trả ghế cho người khác ngồi; tắt máy
+hay rớt mạng thì vẫn giữ ghế, đổi máy phải nhờ giám sát **Mở khoá**.
+
+`codeSession` chỉ có một cho mỗi tài khoản, nên một tài khoản Google không phải
+chủ giải hay giám sát chỉ chấm được trên một máy một lúc: máy mở sau cùng ghi được
+điểm, máy kia bị từ chối.
 
 | Vai | Vào bằng | Đường dẫn |
 |---|---|---|

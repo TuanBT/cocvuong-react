@@ -144,7 +144,7 @@ const RefereeHeader: React.FC<RefereeHeaderProps> = ({
       {askingExit && onExit && (
         <MenuConfirm
           title="Thoát bàn chấm?"
-          message="Bạn có chắc muốn thoát không? Muốn chấm tiếp thì phải gõ lại số của giải và chọn lại chỗ ngồi."
+          message="Bạn có chắc muốn thoát không? Chỗ này sẽ trống cho người khác ngồi. Muốn chấm tiếp thì phải gõ lại số của giải và chọn lại chỗ."
           confirmLabel="Thoát"
           cancelLabel="Ở lại"
           onConfirm={() => { setAskingExit(false); onExit(); }}
