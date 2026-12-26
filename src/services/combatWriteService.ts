@@ -16,8 +16,8 @@
  */
 
 import { Database, ref, runTransaction } from '../firebaseDb';
-import { getModes } from '../utils/helpers';
 import { smartSet, smartUpdate } from './offlineService';
+import type { ScoreStep } from './combatScoreSession';
 import { CombatMatch, Fighter, RefereeScore, TournamentId } from '../types';
 
 // ==================== Context ====================
@@ -60,52 +60,6 @@ export function resetFighterState(fighter: Fighter): void {
   fighter.score = 0;
   fighter.legStrike = false;
   fighter.caution = { bound: 0, fall: 0, medical: 0, remind: 0, warning: 0 };
-}
-
-/** Đếm số giám định đã chấm điểm khác 0 cho mỗi bên */
-export function countRefereesScored(
-  refereeObj: RefereeScore[],
-  numReferee: number
-): { red: number; blue: number } {
-  let red = 0;
-  let blue = 0;
-  for (let j = 0; j < numReferee; j++) {
-    const refereeJ = refereeObj[j];
-    if (!refereeJ) continue;
-    if (refereeJ.redScore !== 0) red++;
-    if (refereeJ.blueScore !== 0) blue++;
-  }
-  return { red, blue };
-}
-
-/** Đã đủ quorum (>50% giám định chấm) cho ít nhất một bên chưa */
-export function hasScoreQuorum(refereeObj: RefereeScore[], numReferee: number): boolean {
-  const { red, blue } = countRefereesScored(refereeObj, numReferee);
-  return red > numReferee / 2 || blue > numReferee / 2;
-}
-
-/** Có giám định nào đang chấm điểm (khác 0) không */
-export function hasAnyRefereeScored(refereeObj: RefereeScore[], numReferee: number): boolean {
-  for (let i = 0; i < numReferee; i++) {
-    const referee = refereeObj[i];
-    if (!referee) continue;
-    if (referee.redScore !== 0 || referee.blueScore !== 0) return true;
-  }
-  return false;
-}
-
-/** Chốt điểm của phiên chấm: lấy mode điểm của các giám định */
-export function tallyRefereeScores(
-  refereeObj: RefereeScore[],
-  numReferee: number
-): { red: number; blue: number } {
-  const redScoreArray: number[] = [];
-  const blueScoreArray: number[] = [];
-  for (let k = 0; k < numReferee; k++) {
-    redScoreArray.push(refereeObj[k].redScore);
-    blueScoreArray.push(refereeObj[k].blueScore);
-  }
-  return { red: getModes(redScoreArray), blue: getModes(blueScoreArray) };
 }
 
 /**
@@ -210,21 +164,19 @@ function bumpFighterScore(
 }
 
 /**
- * Chốt phiên chấm: cộng mode điểm của các giám định vào trận, xoá bảng giám định.
+ * Ghi kết quả một nhịp của CombatScoreSession: cộng điểm vào trận, xoá các
+ * phiếu đã xử lý.
  *
  * Cộng điểm đi qua transaction trên ĐÚNG ô `score`. Bản cũ `score +=` trên
  * mirror rồi `set` cả node `fighters`: vừa nuốt mất một lần cộng khi hai sân
  * chốt cùng lúc (score-commit-lost-update), vừa xoá tên VĐV sân kia vừa điền.
  */
-export function commitRefereeScores(
+export function commitScoreStep(
   ctx: CombatWriteContext,
   matchIndex: number,
   match: CombatMatch,
-  refereeObj: RefereeScore[],
-  numReferee: number
-): { red: number; blue: number } {
-  const tally = tallyRefereeScores(refereeObj, numReferee);
-
+  { tally, done }: ScoreStep
+): void {
   // Mirror lên trước để màn hình nhảy ngay; onValue sẽ chỉnh lại theo giá trị thật
   match.fighters.redFighter.score += tally.red;
   match.fighters.blueFighter.score += tally.blue;
@@ -236,10 +188,23 @@ export function commitRefereeScores(
     bumpFighterScore(ctx, matchIndex, 'blueFighter', tally.blue, match.fighters.blueFighter.score);
   }
 
-  // Reset Giám định — ĐÚNG số ô của giải
-  resetRefereeScores(ctx, zeroRefereeScores(numReferee));
+  clearRefereeVotes(ctx, done);
+}
 
-  return tally;
+/**
+ * Xoá ĐÚNG những phiếu đã xử lý, không `set` lại cả bảng.
+ *
+ * Giám định thứ ba bấm trùng khít thì phiếu của họ lên server ngay trước lệnh
+ * xoá này; ghi đè cả bảng là nuốt luôn phiếu đó mà Giám Sát chưa từng thấy.
+ */
+function clearRefereeVotes(ctx: CombatWriteContext, votes: RefereeScore[]): Promise<void> {
+  const patch: Record<string, number> = {};
+  votes.forEach((r, i) => {
+    if (r.redScore !== 0) patch[`${i}/redScore`] = 0;
+    if (r.blueScore !== 0) patch[`${i}/blueScore`] = 0;
+  });
+  if (!Object.keys(patch).length) return Promise.resolve();
+  return smartUpdate(ctx.db, refereePath(ctx.tournamentIndex, ctx.arenaIndex), patch);
 }
 
 /**

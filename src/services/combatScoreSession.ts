@@ -1,89 +1,149 @@
 /**
- * Combat Score Session — cửa sổ chấm điểm của MỘT phiên
+ * Combat Score Session — luật tính MỘT CHUỖI ĐÒN từ các cú bấm của giám định
  *
- * Trước đây luật cửa sổ chấm nằm rải trong giamSatDoiKhang.container.tsx, còn
- * bộ test e2e giữ một bản chép tay riêng trong tests/e2e/harness/arenaClient.ts.
- * Hai bản lệch nhau nên test vừa báo lỗi ma (bug đã sửa trong app vẫn XFAIL)
- * vừa che lỗi thật. Giờ cả hai gọi CHUNG lớp này.
+ * Màn Giám Sát và bộ test e2e gọi CHUNG lớp này; đừng dựng bản chép tay thứ hai.
  *
- * Luật:
- *   · Cú bấm ĐẦU TIÊN của phiên mở cửa sổ dài `windowSec` giây.
- *   · Đủ quá bán giám định là chốt ngay, không chờ hết giờ.
- *   · Hết giờ mà chưa đủ quá bán thì bỏ phiên (mode của bảng gần như luôn 0).
+ * Luật thi cho điểm theo CHUỖI động tác: đấm liền 4–5 cái cũng chỉ một lần điểm.
+ * Đỏ và xanh tính RIÊNG, mỗi màu một đồng hồ:
+ *   · Cú bấm ĐẦU TIÊN mở một chuỗi dài `windowSec` giây, hết chuỗi thì đèn tắt.
+ *   · Đủ quá bán là lên điểm ngay, không chờ hết giờ. Mỗi chuỗi lên điểm MỘT lần.
+ *   · Lên điểm rồi mà còn trong chuỗi: ai bấm nữa cũng thuộc chuỗi này — sáng
+ *     đèn, không cộng thêm. Người bấm trễ nhờ vậy không rơi sang chuỗi sau.
+ *   · Hết giờ mà chưa đủ quá bán thì bỏ.
  *
- * ⚠️ Tuyệt đối không rút ngắn cửa sổ trong callback nhận điểm: `onValue` của
- * node `referee` bắn ra MỘT callback cho MỖI ô giám định, nên một người bấm là
- * callback chạy 3–5 lần trong cùng một nhịp mạng. Bản cũ đếm ngược ngay trong
- * callback nên đốt sạch cửa sổ trong đúng nhịp đó: phiên đóng trước khi người
- * thứ hai kịp bấm, và điểm trận không bao giờ nhảy.
+ * ⚠️ Đừng nhận chuỗi mới sớm khi mọi giám định đã bấm. Đã thử: cả ba bấm theo
+ * từng cú đấm thì một chuỗi 5 cú lên 5 điểm.
+ *
+ * Lớp này chỉ tính, không đụng Firebase: `receive`/`tick` trả về việc phải ghi,
+ * và trạng thái đã đổi xong TRƯỚC khi nơi gọi ghi. Thứ tự đó quan trọng — lệnh
+ * ghi bắn `onValue` lồng ngay trong nhịp đang chạy, còn trạng thái cũ là cộng
+ * điểm hai lần.
  */
-import { hasAnyRefereeScored, hasScoreQuorum } from './combatWriteService';
+import { getModes } from '../utils/helpers';
 import type { RefereeScore } from '../types';
 
-/** Nhịp kiểm tra cửa sổ — mịn hơn 1 giây để phiên đóng sát mốc deadline */
+/** Nhịp kiểm tra đồng hồ — mịn hơn 1 giây để đèn tắt sát mốc hết chuỗi */
 export const SCORE_TICK_MS = 200;
 
+/**
+ * Đủ quá bán sát lúc hết chuỗi thì đèn vẫn sáng ít nhất ngần này, kẻo người bấm
+ * sau cùng chỉ nháy một cái. Chỉ là hiển thị: hết giờ là đã nhận chuỗi mới.
+ */
+const LAMP_MIN_MS = 500;
+
+type ScoreKey = 'redScore' | 'blueScore';
+const SCORE_KEYS: ScoreKey[] = ['redScore', 'blueScore'];
+
+interface Hit {
+  /** Mức điểm từng giám định đã bấm, 0 = chưa bấm */
+  votes: number[];
+  deadline: number;
+  scored: boolean;
+  lampUntil: number;
+}
+
+/** Việc nơi gọi phải làm sau một nhịp */
+export interface ScoreStep {
+  /** Điểm cộng vào trận */
+  tally: { red: number; blue: number };
+  /** Phiếu đã xử lý xong — PHẢI xoá trên Firebase, kẻo bị đếm lại ở chuỗi sau */
+  done: RefereeScore[];
+  /** Đèn có đổi không */
+  changed: boolean;
+}
+
 export class CombatScoreSession {
-  /** 0 = không có phiên nào đang mở */
-  private deadline = 0;
+  private hits: Record<ScoreKey, Hit | null> = { redScore: null, blueScore: null };
 
-  constructor(private windowSec: number) {}
+  constructor(private readonly windowSec: number) {}
 
+  /** Còn chuỗi nào đang chờ đủ quá bán không */
   get isOpen(): boolean {
-    return this.deadline !== 0;
+    return SCORE_KEYS.some((key) => this.hits[key] && !this.hits[key]!.scored);
   }
 
-  /** Mốc đóng phiên (ms epoch), 0 nếu không có phiên nào mở — để hiển thị */
-  get deadlineAt(): number {
-    return this.deadline;
-  }
-
-  setWindow(windowSec: number): void {
-    this.windowSec = windowSec;
-  }
-
-  /** Đóng phiên mà không chốt điểm (chuyển trận, xoá bảng) */
+  /** Bỏ hết chuỗi đang dở, tắt đèn (chuyển trận) */
   reset(): void {
-    this.deadline = 0;
+    this.hits = { redScore: null, blueScore: null };
   }
 
-  /**
-   * Một giám định vừa gửi điểm lên.
-   * @returns true nếu đã đủ quá bán → gọi chốt phiên ngay.
-   */
-  onRefereeScored(
-    referees: RefereeScore[] | null | undefined,
-    numReferee: number,
-    now: number = Date.now()
-  ): boolean {
-    if (!referees) return false;
-    if (!hasAnyRefereeScored(referees, numReferee)) return false;
-
-    // Cửa sổ đếm từ cú bấm ĐẦU TIÊN của phiên, không phải từ nhịp kiểm tra
-    if (!this.deadline) this.deadline = now + this.windowSec * 1000;
-
-    return hasScoreQuorum(referees, numReferee);
+  /** Nhận NGUYÊN bảng giám định — xem subscribeScoreForGiamSat */
+  receive(table: RefereeScore[], now: number = Date.now()): ScoreStep {
+    const step = emptyStep(table.length);
+    for (const key of SCORE_KEYS) this.receiveColor(key, table.map((r) => r[key]), step, now);
+    return step;
   }
 
-  /**
-   * Nhịp đồng hồ.
-   * @returns true nếu phải chốt phiên (hết giờ, hoặc đã đủ quá bán).
-   */
-  tick(
-    referees: RefereeScore[] | null | undefined,
-    numReferee: number,
-    now: number = Date.now()
-  ): boolean {
-    if (!this.deadline) return false;
-    if (!referees) return false;
+  private receiveColor(key: ScoreKey, incoming: number[], step: ScoreStep, now: number): void {
+    const pressed = incoming.some(Boolean);
+    let hit = this.hits[key];
 
-    // Bảng đã bị xoá bởi đường khác (chuyển trận, xoá điểm) — bỏ mốc cũ,
-    // đừng để nó treo lại rồi chốt oan vào cú bấm của phiên sau
-    if (!hasAnyRefereeScored(referees, numReferee)) {
-      this.deadline = 0;
-      return false;
+    if (hit?.scored) {
+      if (!pressed) return;
+      if (now < hit.deadline) {
+        // Vẫn là chuỗi vừa lên điểm: chỉ sáng thêm đèn
+        hit.votes = hit.votes.map((v, i) => v || incoming[i]);
+        markDone(step, key, incoming);
+        return;
+      }
+      hit = null; // chuỗi mới, bỏ đèn của chuỗi cũ
     }
 
-    return now >= this.deadline || hasScoreQuorum(referees, numReferee);
+    if (!pressed) {
+      // Bảng bị xoá bởi đường khác (chuyển trận) — đừng để đồng hồ cũ treo lại
+      if (this.hits[key]) step.changed = true;
+      this.hits[key] = null;
+      return;
+    }
+
+    // Đồng hồ đếm từ cú bấm ĐẦU TIÊN, không phải từ số lần callback chạy
+    if (!hit) hit = { votes: incoming, deadline: now + this.windowSec * 1000, scored: false, lampUntil: 0 };
+    hit.votes = incoming;
+    this.hits[key] = hit;
+    step.changed = true;
+
+    // Quá bán đã bấm nhưng lệch mức (+1/+2) thì mode = 0: chờ tiếp người phân định
+    const count = incoming.filter(Boolean).length;
+    const score = count > incoming.length / 2 ? getModes(incoming) : 0;
+    if (!score) return;
+
+    hit.scored = true;
+    hit.lampUntil = Math.max(hit.deadline, now + LAMP_MIN_MS);
+    step.tally[key === 'redScore' ? 'red' : 'blue'] = score;
+    markDone(step, key, incoming);
   }
+
+  /** Nhịp đồng hồ: tắt đèn chuỗi đã xong, bỏ chuỗi hết giờ mà chưa đủ quá bán */
+  tick(now: number = Date.now()): ScoreStep {
+    const step = emptyStep(Math.max(0, ...SCORE_KEYS.map((key) => this.hits[key]?.votes.length ?? 0)));
+    for (const key of SCORE_KEYS) {
+      const hit = this.hits[key];
+      if (!hit || now < (hit.scored ? hit.lampUntil : hit.deadline)) continue;
+      if (!hit.scored) markDone(step, key, hit.votes);
+      this.hits[key] = null;
+      step.changed = true;
+    }
+    return step;
+  }
+
+  /** Bảng để vẽ đèn, đúng `numReferee` ô */
+  lamps(numReferee: number): RefereeScore[] {
+    return Array.from({ length: numReferee }, (_, i) => ({
+      redScore: this.hits.redScore?.votes[i] || 0,
+      blueScore: this.hits.blueScore?.votes[i] || 0,
+    }));
+  }
+}
+
+function emptyStep(numReferee: number): ScoreStep {
+  return {
+    tally: { red: 0, blue: 0 },
+    done: Array.from({ length: numReferee }, () => ({ redScore: 0, blueScore: 0 })),
+    changed: false,
+  };
+}
+
+function markDone(step: ScoreStep, key: ScoreKey, votes: number[]): void {
+  votes.forEach((v, i) => { if (v) step.done[i][key] = v; });
+  step.changed = true;
 }

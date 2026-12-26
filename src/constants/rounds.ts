@@ -76,11 +76,12 @@ export const REFEREE_COUNT: RefereeCountConfig = {
 };
 
 /**
- * Cửa sổ chấm điểm đối kháng, tính bằng GIÂY.
+ * Một chuỗi đòn đối kháng dài bao lâu, tính bằng GIÂY từ lúc giám định đầu tiên
+ * bấm đến lúc đèn tắt.
  *
- * Từ lúc giám định đầu tiên bấm, các giám định còn lại có ngần này giây để
- * bấm cùng phiên; hết giờ mà chưa đủ >50% thì bỏ phiên. Trận đối kháng đổi
- * đòn rất nhanh — để dài thì cú sau đè lên phiên của cú trước.
+ * Mọi cú bấm cùng màu trong khoảng này là cùng một chuỗi và chỉ lên điểm một
+ * lần; hết giờ mà chưa đủ >50% thì bỏ. Luật đầy đủ ở
+ * services/combatScoreSession.ts.
  */
 export const TIME_SCORE = 2;
 

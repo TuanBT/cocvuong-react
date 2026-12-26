@@ -5,9 +5,11 @@ Phần mềm chấm điểm và điều hành giải võ thuật cổ truyền �
 
 Một giải gồm hai loại nội dung, cả hai đều chấm được cùng lúc trên **2 sân (A và B)**:
 
-- **Đối kháng** — 3 hoặc 5 giám định bấm điểm; quá bán cùng chấm một bên trong
-  cửa sổ 2 giây thì điểm được ghi. Có đồng hồ hiệp, cảnh cáo (NN/CC/YT), đòn
-  chân, nhánh đấu loại trực tiếp tự sinh.
+- **Đối kháng** — 3 hoặc 5 giám định bấm điểm. Điểm tính theo chuỗi động tác, mỗi
+  chuỗi 2 giây kể từ người bấm đầu tiên: quá bán cùng chấm một bên là lên điểm
+  ngay và chỉ lên một lần, ai bấm thêm trong 2 giây đó chỉ sáng đèn. Đèn tắt thì
+  nhận chuỗi mới. Có đồng hồ hiệp, cảnh cáo (NN/CC/YT), đòn chân, nhánh đấu loại
+  trực tiếp tự sinh.
 - **Thi quyền** — mỗi giám định cho một điểm; 5 giám định thì bỏ điểm cao nhất
   và thấp nhất lấy 3 điểm giữa, 3 giám định thì cộng cả 3. Tự xếp hạng trong
   từng nội dung.

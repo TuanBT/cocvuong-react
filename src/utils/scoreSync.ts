@@ -5,7 +5,7 @@
  */
 
 import { ref, update, onValue, off } from '../firebaseDb';
-import type { TournamentId } from '../types';
+import type { RefereeScore, TournamentId } from '../types';
 
 export interface ScoreSyncConfig {
   db: any; // Firebase Database
@@ -44,14 +44,20 @@ export function sendScoreFromGiamDinh(
 
 /**
  * Đăng ký nhận điểm cho Giám Sát từ Firebase
- * 
- * @param onScoreUpdate callback nhận (refereeIndex, redScore, blueScore)
- *   Firebase luôn trả về cả 2 giá trị nên callback ghi đè cả 2 (bao gồm reset về 0)
+ *
+ * @param onTableUpdate callback nhận NGUYÊN bảng giám định, đúng `numReferee` ô,
+ *   mỗi snapshot một lần (bao gồm cả lúc bảng reset về 0)
+ *
+ * ⚠️ Đừng tách lại thành callback cho từng ô. Phiên chấm có thể chốt ngay trong
+ * callback, và lệnh xoá bảng bắn `onValue` LỒNG vào giữa vòng lặp đang chạy:
+ *   · ô đầu vừa về 0 mà ô 2, 3 còn điểm cũ → tưởng đủ quá bán, cộng điểm lần nữa
+ *   · vòng lặp ngoài chạy tiếp bằng snapshot cũ → dựng lại phiếu đã chốt, đèn
+ *     chỉ còn sáng một giám định và phiếu ma đó cộng dồn vào phiên sau
  */
 export function subscribeScoreForGiamSat(
   config: ScoreSubscribeConfig,
   numReferee: number,
-  onScoreUpdate: (refereeIndex: number, redScore: number, blueScore: number) => void
+  onTableUpdate: (referees: RefereeScore[]) => void
 ): () => void {
   const { db, tournamentNoIndex, combatArenaNoIndex } = config;
 
@@ -60,13 +66,14 @@ export function subscribeScoreForGiamSat(
 
   onValue(refereeRef, (snapshot) => {
     const refereeData = snapshot.val();
-    if (refereeData && Array.isArray(refereeData)) {
-      refereeData.forEach((referee: any, index: number) => {
-        if (referee && (referee.redScore !== undefined || referee.blueScore !== undefined)) {
-          onScoreUpdate(index, referee.redScore || 0, referee.blueScore || 0);
-        }
-      });
-    }
+    if (!refereeData) return;
+
+    onTableUpdate(
+      Array.from({ length: numReferee }, (_, i) => ({
+        redScore: refereeData[i]?.redScore || 0,
+        blueScore: refereeData[i]?.blueScore || 0,
+      }))
+    );
   });
 
   // Return cleanup function

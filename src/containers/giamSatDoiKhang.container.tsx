@@ -25,7 +25,7 @@ import { subscribeScoreForGiamSat } from '../utils/scoreSync';
 // Import Combat Write Service (logic ghi trận — dùng chung với bộ test e2e)
 import {
     replaceFighter as replaceFighterWrite,
-    commitRefereeScores,
+    commitScoreStep,
     saveMatch as saveMatchData,
     saveMatchWin,
     setLastMatch,
@@ -244,7 +244,6 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
     matchNoCurrentIndex: number | undefined;
     combatObj: CombatMatch[] | null;
     settingObj: TournamentSetting | null;
-    refereeObj: RefereeScore[] | null;
     lastMatchObj: { no: number } | null;
     match: CombatMatch | null;
     temporaryWin: string | null;
@@ -376,7 +375,6 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         this.matchNoCurrentIndex = undefined;
         this.combatObj = null;
         this.settingObj = null;
-        this.refereeObj = null;
         this.lastMatchObj = null;
         this.match = null;
         this.timer = undefined;
@@ -499,10 +497,6 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             if (this.combatObj) {
                 this.match = this.combatObj[this.matchNoCurrentIndex];
             }
-            if (this.refereeObj == null) {
-                this.refereeObj = JSON.parse(JSON.stringify(this.combatConst.referee));
-            }
-            
             this.showValue();
             console.log('[Offline] Loaded match', this.matchNoCurrent, 'from cache');
         } else {
@@ -563,10 +557,6 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                     this.match = this.combatObj[this.matchNoCurrentIndex];
                 }
                 
-                if (this.refereeObj == null) {
-                    // Deep copy để tránh reference mutation
-                    this.refereeObj = JSON.parse(JSON.stringify(this.combatConst.referee));
-                }
                 this.showValue();
             }, (error) => {
                 // Firebase error - có thể do mất mạng
@@ -602,21 +592,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                     arena: this.combatArenaNoIndex === 0 ? 'A' : 'B'
                 },
                 this.numReferee,
-                (refereeIndex: number, redScore: number, blueScore: number) => {
-                    // Initialize refereeObj if not exists
-                    if (!this.refereeObj) {
-                        this.refereeObj = JSON.parse(JSON.stringify(this.combatConst.referee));
-                    }
-                    // Update referee object when receiving score
-                    if (this.refereeObj[refereeIndex]) {
-                        // Firebase gửi cả 2 giá trị (bao gồm reset về 0)
-                        this.refereeObj[refereeIndex].redScore = redScore;
-                        this.refereeObj[refereeIndex].blueScore = blueScore;
-                        // Kiểm tra ngay lập tức khi nhận điểm từ giám định (không chờ poll 1s)
-                        this.onRefereeScored();
-                        this.showValue();
-                    }
-                }
+                this.onRefereeTable
             );
 
             //Kiểm tra kết nối internet
@@ -793,25 +769,11 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         }
 
         //Khung các giám định - Hiện điểm các giám định
-        if (this.refereeObj && this.combatObj && this.matchNoCurrentIndex !== undefined) {
+        if (this.combatObj && this.matchNoCurrentIndex !== undefined) {
             // Use smartSet for offline support
             smartSet(this.db, 'tournament/' + this.tournamentNoIndex + '/combat/' + this.matchNoCurrentIndex, this.combatObj[this.matchNoCurrentIndex]);
 
-            const refereeScores = [];
-            for (let i = 0; i < this.numReferee; i++) {
-                const refereeData = this.refereeObj[i];
-                if (refereeData) {
-                    refereeScores.push({
-                        redScore: refereeData.redScore,
-                        blueScore: refereeData.blueScore,
-                        redBg: refereeData.redScore !== 0 ? CORNER_RED : '',
-                        redColor: refereeData.redScore !== 0 ? 'white' : CORNER_RED,
-                        blueBg: refereeData.blueScore !== 0 ? CORNER_BLUE : '',
-                        blueColor: refereeData.blueScore !== 0 ? 'white' : CORNER_BLUE,
-                    });
-                }
-            }
-            newState.refereeScores = refereeScores;
+            newState.refereeScores = this.buildRefereeLamps();
         }
 
         //caution area
@@ -838,6 +800,18 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
         this.setState(newState as GiamSatDoiKhangState);
 
+    }
+
+    /** Đèn các giám định đã bấm trong chuỗi đòn hiện tại */
+    buildRefereeLamps(): GiamSatDoiKhangState['refereeScores'] {
+        return this.scoreSession.lamps(this.numReferee).map(({ redScore, blueScore }) => ({
+            redScore,
+            blueScore,
+            redBg: redScore !== 0 ? CORNER_RED : '',
+            redColor: redScore !== 0 ? 'white' : CORNER_RED,
+            blueBg: blueScore !== 0 ? CORNER_BLUE : '',
+            blueColor: blueScore !== 0 ? 'white' : CORNER_BLUE,
+        }));
     }
 
     /** Context dùng cho combatWriteService — giải + sân hiện tại */
@@ -959,14 +933,11 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             }
         }
         
-        const referees: RefereeScore[] = [];
-        if (this.refereeObj) {
-            for (let i = 0; i < this.numReferee; i++) {
-                this.refereeObj[i] = { blueScore: 0, redScore: 0 };
-                referees.push(this.refereeObj[i]);
-            }
-        }
-        resetRefereeScores(this.writeCtx, referees);
+        // Tự vẽ lại đèn: bảng trên Firebase có thể đã là 0 sẵn (vừa lên điểm)
+        // nên lệnh xoá bên dưới không chắc bắn onValue
+        this.scoreSession.reset();
+        this.setState({ refereeScores: this.buildRefereeLamps() });
+        resetRefereeScores(this.writeCtx, zeroRefereeScores(this.numReferee));
     }
 
 
@@ -1233,59 +1204,28 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
     }
 
     /**
-     * Chốt phiên chấm: cộng mode điểm của các giám định vào trận, xoá bảng
-     * giám định và mở lại cửa sổ cho phiên sau.
+     * Bảng giám định vừa đổi trên Firebase.
+     *
+     * Luật tính điểm nằm trọn trong services/combatScoreSession.ts; ở đây chỉ
+     * ghi kết quả và vẽ lại màn hình.
      */
-    closeScoreSession(): void {
-        if (!this.refereeObj || !this.match || this.matchNoCurrentIndex === undefined) return;
+    onRefereeTable = (referees: RefereeScore[]): void => {
+        if (!this.match || this.matchNoCurrentIndex === undefined) return;
 
-        //Tổng kết và tính điểm + reset Giám định
-        commitRefereeScores(
-            this.writeCtx,
-            this.matchNoCurrentIndex,
-            this.match,
-            this.refereeObj,
-            this.numReferee
-        );
-        this.refereeObj = zeroRefereeScores(this.numReferee);
-        this.scoreSession.reset();
-        // Force UI update
+        const step = this.scoreSession.receive(referees);
+        commitScoreStep(this.writeCtx, this.matchNoCurrentIndex, this.match, step);
         this.showValue();
     }
 
-    /**
-     * Một giám định vừa gửi điểm lên.
-     *
-     * CHỈ chốt khi đã đủ >50% giám định, và mở cửa sổ đếm giờ nếu đây là
-     * người đầu tiên của phiên. Tuyệt đối không rút ngắn cửa sổ ở đây:
-     * `onValue` của node `referee` bắn ra MỘT callback cho MỖI ô giám định
-     * (node có 5 ô), nên một người bấm là hàm này chạy 5 lần liên tiếp trong
-     * cùng một tick mạng. Bản cũ đếm ngược ngay trong callback nên cả cửa sổ
-     * bị đốt sạch trong đúng nhịp mạng đó: phiên chấm đóng lại trước khi giám
-     * định thứ hai kịp bấm, `referee/{i}/redScore` trên Firebase vừa lên 1 đã
-     * bị ghi về 0, và điểm trận không bao giờ nhảy — kể cả khi đủ 3 giám định.
-     */
-    onRefereeScored(): void {
-        if (!this.refereeObj || !this.match || this.matchNoCurrentIndex === undefined) return;
-
-        //Đủ quá bán là chốt ngay, không chờ hết giờ
-        if (this.scoreSession.onRefereeScored(this.refereeObj, this.numReferee)) {
-            this.closeScoreSession();
-        }
-    }
-
-    /**
-     * Nhịp kiểm tra cửa sổ chấm điểm.
-     *
-     * Hết giờ mà chưa đủ quorum thì bỏ phiên: mode của bảng lúc đó gần như
-     * luôn là 0 nên thực tế là không cộng điểm nào.
-     */
+    /** Nhịp đồng hồ: tắt đèn khi hết chuỗi, bỏ chuỗi không đủ quá bán */
     makeScoreTimer(): void {
-        if (!this.refereeObj || !this.match || this.matchNoCurrentIndex === undefined) return;
+        if (!this.match || this.matchNoCurrentIndex === undefined) return;
 
-        if (this.scoreSession.tick(this.refereeObj, this.numReferee)) {
-            this.closeScoreSession();
-        }
+        const step = this.scoreSession.tick();
+        if (!step.changed) return;
+        commitScoreStep(this.writeCtx, this.matchNoCurrentIndex, this.match, step);
+        // Chỉ vẽ lại đèn, không gọi showValue vì nó ghi cả trận
+        this.setState({ refereeScores: this.buildRefereeLamps() });
     }
 
     makeTimer(): void {
