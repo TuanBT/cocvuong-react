@@ -3,9 +3,7 @@
  * Cung cấp các hàm tiện ích để tương tác với Firebase
  */
 
-import { initializeApp, FirebaseApp } from "firebase/app";
 import { 
-  getDatabase, 
   ref, 
   set, 
   get, 
@@ -17,47 +15,21 @@ import {
   Database,
   DatabaseReference,
   DataSnapshot,
-  assertDbPrefix
+  onDisconnect,
+  push,
+  serverTimestamp
 } from "../firebaseDb";
+import { database } from '../firebase';
 import { Tournament, TournamentSetting, CombatMatch, CombatArena, RefereeScore, TournamentId } from '../types';
 
-// Singleton instance
-let dbInstance: Database | null = null;
-
-interface FirebaseConfig {
-  apiKey: string | undefined;
-  authDomain: string | undefined;
-  databaseURL: string | undefined;
-  projectId: string | undefined;
-  storageBucket: string | undefined;
-  messagingSenderId: string | undefined;
-  appId: string | undefined;
-}
-
 /**
- * Khởi tạo và trả về Firebase Database instance
+ * DB duy nhất của app — lấy từ `src/firebase.ts`, KHÔNG tự `initializeApp` lại.
+ *
+ * Bản cũ khởi tạo lần hai với `authDomain` đọc thẳng từ .env. Mở app ở
+ * `.web.app` / `.firebaseapp.com` thì hai cấu hình lệch nhau và SDK ném
+ * `duplicate-app`: giám định vẫn chấm được mà đèn kết nối không bao giờ sáng.
  */
-export const getFirebaseDb = (): Database => {
-  if (dbInstance) {
-    return dbInstance;
-  }
-
-  assertDbPrefix();
-
-  const firebaseConfig: FirebaseConfig = {
-    apiKey: process.env.REACT_APP_FIREBASE_API_KEY,
-    authDomain: process.env.REACT_APP_FIREBASE_AUTH_DOMAIN,
-    databaseURL: process.env.REACT_APP_FIREBASE_DATABASE_URL,
-    projectId: process.env.REACT_APP_FIREBASE_PROJECT_ID,
-    storageBucket: process.env.REACT_APP_FIREBASE_STORAGE_BUCKET,
-    messagingSenderId: process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID,
-    appId: process.env.REACT_APP_FIREBASE_APP_ID
-  };
-
-  const app: FirebaseApp = initializeApp(firebaseConfig);
-  dbInstance = getDatabase(app);
-  return dbInstance;
-};
+export const getFirebaseDb = (): Database => database;
 
 /**
  * Đọc dữ liệu một lần từ Firebase
@@ -310,39 +282,47 @@ export default getFirebaseDb;
 // ==================== PRESENCE THEO SLOT (ma giam dinh) ====================
 
 /**
- * Presence khoa theo `slot` cua ma giam dinh (`3:combat:gd:0:1`).
+ * Bao "may nay dang ngoi o `slot`" (`3:combat:gd:0:1`) cho den ben giam sat.
+ * Tra ve ham tat den.
  *
- * Nhanh `presence/giam_dinh/{arena}_{t}_{r}` cu chi phu duoc doi khang va
- * khong phan biet duoc mon. Bang ma can biet **tung o** da co nguoi vao chua,
- * ke ca thi quyen — nen khoa thang bang chuoi slot. Dau ':' hop le trong key
- * cua Realtime Database.
+ * MOI LAN NOI MANG mot ban ghi rieng, `slot` nam trong gia tri. Dung chung mot
+ * ban ghi cho ca o thi tab cu, may cu, hay ket noi cu ma ca phut sau server moi
+ * biet da chet — cai nao dong sau cung xoa luon den cua may dang cham that.
  */
-export const setSlotPresence = async (
+export const setSlotPresence = (
   slot: string,
-  label: string
-): Promise<() => void> => {
-  const db = getFirebaseDb();
-  const presenceRef = ref(db, `presence/giam_dinh/${slot}`);
-  const { onDisconnect, serverTimestamp } = await import('firebase/database');
+  label: string,
+  db: Database = getFirebaseDb()
+): (() => void) => {
+  const board = ref(db, 'presence/giam_dinh');
+  let turn = 0;
+  let lit: string | null = null;
 
-  // Bao lai MOI LAN noi duoc mang, khong chi luc vao: rot mang la server xoa
-  // node nay (`onDisconnect`), co mang lai ma khong ghi lai thi den ben giam
-  // sat bao "chua ket noi" mai trong khi may van cham binh thuong.
   const stop = onValue(ref(db, '.info/connected'), (snap) => {
     if (snap.val() !== true) return;
+    const mine = ++turn;
+    const key = `${slot}:${push(board).key}`;
     // Dat lenh xoa TRUOC roi moi bao online — rot dung giua hai lenh thi
     // khong de lai mot cai den xanh ma
-    onDisconnect(presenceRef).remove()
-      .then(() => set(presenceRef, { online: true, slot, label, lastSeen: serverTimestamp() }))
+    onDisconnect(child(board, key)).remove()
+      .then(() => {
+        if (mine !== turn) return undefined;
+        const old = lit;
+        lit = key;
+        // Go luon ban ghi lan truoc: lenh ghi do dang duoc SDK gui lai tren ket
+        // noi MOI, noi khong co lenh xoa nao cho no — sot lai la den xanh ma
+        return update(board, {
+          [key]: { online: true, slot, label, lastSeen: serverTimestamp() },
+          ...(old ? { [old]: null } : {}),
+        });
+      })
       .catch(() => undefined);
   });
 
-  return async () => {
+  return () => {
     stop();
-    // Go luon lenh xoa: de lai thi may nay dong tab la tat den cua nguoi vua
-    // vao thay dung cho do
-    await onDisconnect(presenceRef).cancel();
-    await remove(presenceRef);
+    turn++;
+    if (lit) remove(child(board, lit)).catch(() => undefined);
   };
 };
 

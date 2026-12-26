@@ -110,8 +110,7 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
     });
     this.firebaseListeners = [];
 
-    this.presenceCleanup?.();
-    this.presenceCleanup = null;
+    this.stopPresence();
     this.unsubCode?.();
     this.unsubCode = null;
   }
@@ -170,10 +169,13 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
     this.unsubCode = subscribeCode(this.code, (data: AccessCode | null) => {
       if (!data) {
         this.setState({ lock: 'closed' });
+        this.stopPresence();
       } else if (data.claimedUid !== this.uid) {
         this.setState({ lock: 'unlocked' });
+        this.stopPresence();
       } else {
         this.setState({ lock: null });
+        this.setupPresence();
       }
     });
   }
@@ -261,17 +263,17 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
 
       this.pathMartial = "tournament/" + this.tournamentNoIndex + "/martial/" + this.matchNoCurrentIndex + "/team/" + this.teamNoCurrentIndex + "/refereeMartial/" + this.referreIndex;
     });
-
-    this.setupPresence();
   }
 
-  setupPresence = async () => {
-    if (!this.slot) return;
-    try {
-      this.presenceCleanup = await setSlotPresence(slotString(this.slot), slotLabel(this.slot));
-    } catch (err) {
-      // Silent fail - presence là tính năng phụ
-    }
+  /** Den ben giam sat chi sang khi may nay CON GIU ma — xem `watchCode` */
+  setupPresence = () => {
+    if (!this.slot || this.presenceCleanup) return;
+    this.presenceCleanup = setSlotPresence(slotString(this.slot), slotLabel(this.slot));
+  }
+
+  stopPresence = () => {
+    this.presenceCleanup?.();
+    this.presenceCleanup = null;
   }
 
   input = (score: number) => {
