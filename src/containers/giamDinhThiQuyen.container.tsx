@@ -222,6 +222,9 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
     }
 
     if (e.key === 'Enter') {
+      // Phim vua bam chuot con giu focus: khong chan thi Enter bam lai no — nut
+      // gui bi bam lan hai la ghi de diem vua gui thanh 0
+      e.preventDefault();
       this.submitInput();
       return;
     }

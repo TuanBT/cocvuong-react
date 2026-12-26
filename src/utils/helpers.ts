@@ -3,6 +3,13 @@
  */
 
 /**
+ * Gắn vào `onMouseDown` của nút chuyển trận: bấm chuột xong nút không giữ focus.
+ * Còn giữ thì phím Enter / Space kế tiếp là trình duyệt bấm lại chính nút đó —
+ * tự nhảy thêm một trận.
+ */
+export const noFocusOnClick = (e: { preventDefault(): void }): void => e.preventDefault();
+
+/**
  * Chuyển đổi W.X hoặc L.X thành text hiển thị
  */
 export const convertWinLoseFormat = (type_no: string | null | undefined): string => {

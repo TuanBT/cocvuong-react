@@ -19,6 +19,7 @@ import { AccountIdentityRow, AccountSignOutItem } from '../components/auth';
 import NotificationBell from '../components/tournament/NotificationBell';
 import RefereeStatusBar from '../components/referee/RefereeStatusBar';
 import { subscribeSlotPresence } from '../services/firebaseService';
+import { noFocusOnClick } from '../utils/helpers';
 import { slotString } from '../services/accessCodeService';
 
 // Import Offline Service
@@ -557,8 +558,10 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
     }
     // Dang xem bang xep hang thi khong nhan phim dieu khien (tranh lo bam Space chay dong ho)
     if (this.state.showRankingModal) return;
-    // Space - Bắt đầu/Dừng đồng hồ
+    // Space - Bắt đầu/Dừng đồng hồ. Chặn mặc định, không thì trình duyệt bấm
+    // luôn nút đang giữ focus
     if (e.which === 32) {
+      e.preventDefault();
       this.startTimer();
     }
     // Left arrow - Lùi trận
@@ -585,6 +588,8 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
     if (e.which === 13) {
       const { showTakeMainScoreModal } = this.state;
       if (showTakeMainScoreModal) {
+        // Phím số vừa bấm còn giữ focus: không chặn thì Enter bấm lại nó, 27 thành 277
+        e.preventDefault();
         this.submitInput();
       }
     }
@@ -1202,6 +1207,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
           <div className="relative flex-1 min-h-0 px-[7vh] py-[1vh] flex flex-col items-stretch justify-center gap-[0.8vh]">
             <button
               onClick={this.prevMatchMartial}
+              onMouseDown={noFocusOnClick}
               title="Lượt trước"
               className="absolute left-[1.5vh] top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-300 hover:bg-slate-400 text-slate-600 flex items-center justify-center text-lg transition-colors"
             >
@@ -1209,6 +1215,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
             </button>
             <button
               onClick={this.nextMatchMartial}
+              onMouseDown={noFocusOnClick}
               title="Lượt sau"
               className="absolute right-[1.5vh] top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-300 hover:bg-slate-400 text-slate-600 flex items-center justify-center text-lg transition-colors"
             >

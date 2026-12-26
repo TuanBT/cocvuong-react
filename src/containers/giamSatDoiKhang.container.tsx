@@ -16,7 +16,7 @@ import { DEFAULT_COMBAT_CONST, DEFAULT_MATCH_OBJ } from '../constants/settings';
 import FitText from '../components/common/FitText';
 
 // Import utils
-import { convertWinLoseFormat } from '../utils/helpers';
+import { convertWinLoseFormat, noFocusOnClick } from '../utils/helpers';
 import { getReadableTextColor } from '../utils/contrast';
 
 // Import Score Sync utilities
@@ -622,8 +622,9 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             }
             return;
         }
-        //Space
+        //Space - chan mac dinh, khong thi trinh duyet bam luon nut dang giu focus
         if (e.which === 32) {
+            e.preventDefault();
             this.startTimer();
         }
         //Left arrow
@@ -1906,7 +1907,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                             {/* Match Navigation - Top */}
                             <div className="flex items-center gap-1">
                                 {showMatchPrev && (
-                                    <button onClick={this.prevMatch} className="w-6 h-6 rounded-full bg-slate-300 hover:bg-slate-400 text-slate-600 flex items-center justify-center text-lg transition-colors">
+                                    <button onClick={this.prevMatch} onMouseDown={noFocusOnClick} className="w-6 h-6 rounded-full bg-slate-300 hover:bg-slate-400 text-slate-600 flex items-center justify-center text-lg transition-colors">
                                         <i className="fa fa-caret-left"></i>
                                     </button>
                                 )}
@@ -1927,7 +1928,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                                     Trận {matchNo}
                                 </button>
                                 {showMatchNext && (
-                                    <button onClick={this.nextMatch} className="w-6 h-6 rounded-full bg-slate-300 hover:bg-slate-400 text-slate-600 flex items-center justify-center text-lg transition-colors">
+                                    <button onClick={this.nextMatch} onMouseDown={noFocusOnClick} className="w-6 h-6 rounded-full bg-slate-300 hover:bg-slate-400 text-slate-600 flex items-center justify-center text-lg transition-colors">
                                         <i className="fa fa-caret-right"></i>
                                     </button>
                                 )}
