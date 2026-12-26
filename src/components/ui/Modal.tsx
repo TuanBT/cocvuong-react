@@ -27,6 +27,8 @@ const SIZES: Record<ModalSize, string> = {
 
 /** Dem so modal dang mo de chi mo khoa cuon trang khi cai cuoi cung dong */
 let openCount = 0;
+/** Gia tri `overflow` cua trang TRUOC khi cai dau tien mo */
+let pageOverflow = '';
 
 /**
  * Khung modal dung chung: nen mo, thanh tieu de mau accent, than cuon duoc,
@@ -68,8 +70,10 @@ const Modal: React.FC<ModalProps> = ({
     };
     document.addEventListener('keydown', onKeyDown);
 
+    // Chi nho gia tri luc CHUA co modal nao: cai mo sau ma tu nho thi no nho
+    // phai chu 'hidden' cua cai truoc, dong lai la trang khoa cuon luon
+    if (openCount === 0) pageOverflow = document.body.style.overflow;
     openCount += 1;
-    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     // Dua focus vao modal de dieu huong ban phim bat dau tu day
@@ -78,7 +82,7 @@ const Modal: React.FC<ModalProps> = ({
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       openCount = Math.max(0, openCount - 1);
-      if (openCount === 0) document.body.style.overflow = previousOverflow;
+      if (openCount === 0) document.body.style.overflow = pageOverflow;
     };
   }, [isOpen, dismissable, onClose]);
 
