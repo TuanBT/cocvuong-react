@@ -45,6 +45,8 @@ function requestedId(): TournamentId | null {
 
 interface SettingContainerProps {
   user: AppUser;
+  /** `location.key` cua router — doi moi lan bam mot duong tat vao trang nay */
+  linkKey?: string;
 }
 
 interface SettingContainerState {
@@ -172,7 +174,34 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
   }
 
   componentDidMount() {
+    if (requestedId()) window.scrollTo(0, 0);
     void this.loadTournaments();
+  }
+
+  componentDidUpdate(prev: SettingContainerProps) {
+    if (prev.linkKey !== this.props.linkKey) this.openRequested();
+  }
+
+  /**
+   * Bam mot duong tat `?giai=` trong khi DANG o trang nay (chuong bao don nam
+   * ngay tren thanh tieu de): trang khong dung lai tu dau, nen phai tu chuyen
+   * sang giai do va ve dau trang — khong thi bam ma nhu khong co gi xay ra.
+   */
+  openRequested() {
+    const wanted = requestedId();
+    if (!wanted) return;
+    window.scrollTo(0, 0);
+    if (wanted === this.index) return;
+
+    const { tournaments, loading } = this.state;
+    const t = tournaments.find((x) => x.id === wanted);
+    if (t) {
+      this.setState({ pickerPage: pageOf(tournaments.indexOf(t), PICKER_PAGE_SIZE) });
+      this.selectTournament(t);
+    } else if (!loading) {
+      // Giai tao sau khi trang nay da doc danh sach
+      void this.loadTournaments();
+    }
   }
 
   componentWillUnmount() {
@@ -917,6 +946,40 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
         <PageHeader title="Thiết đặt" icon="fa-solid fa-gear" badge={tournamentName} action={<HeaderAccount user={user} />} />
 
         <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-4 py-5 space-y-5">
+          {/* Dung DAU trang: bam chuong bao don la thay ngay nut Dong y, khong
+              phai cuon qua bang chon giai va bang ma */}
+          {selected && !isLegacy(selected) && (
+            <SectionCard title="Giám sát của giải" icon="fa-solid fa-user-shield">
+              {/* Bang chon giai nam BEN DUOI the nay nen phai ghi ro dang duyet
+                  cho giai nao */}
+              <p className="m-0 mb-4 text-sm text-slate-500">
+                Giải: <strong className="text-slate-700">{selected.name.replace(/\n/g, ' ')}</strong>
+              </p>
+              <StaffApprovalPanel
+                tournamentIndex={selected.id}
+                approvedBy={user.uid}
+                tournamentStatus={selected.status}
+              />
+
+              <div className="pt-5 mt-5 border-t border-slate-100">
+                <Toggle
+                  name="openAccess"
+                  checked={selected.openAccess}
+                  onChange={this.handleToggleOpenAccess}
+                  label="Mở tự do — bỏ hẳn bước duyệt"
+                  hint="Chỉ dùng cho giải nội bộ hoặc buổi tập huấn"
+                />
+                {selected.openAccess && (
+                  <p className="m-0 mt-2 text-xs text-red-700 bg-red-50 border border-red-200
+                    rounded-control px-3 py-2.5">
+                    <i className="fa-solid fa-triangle-exclamation mr-1.5" aria-hidden="true" />
+                    Ai đăng nhập cũng chấm điểm được trên giải này. Nhớ tắt lại khi xong.
+                  </p>
+                )}
+              </div>
+            </SectionCard>
+          )}
+
           <SectionCard title="Giải đang cấu hình" icon="fa-solid fa-trophy">
             {loading ? (
               <p className="text-slate-400 italic m-0">Đang đọc danh sách giải…</p>
@@ -1001,33 +1064,6 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
                 tournamentName={selected.name}
                 canManage
               />
-            </SectionCard>
-          )}
-
-          {selected && !isLegacy(selected) && (
-            <SectionCard title="Giám sát của giải" icon="fa-solid fa-user-shield">
-              <StaffApprovalPanel
-                tournamentIndex={selected.id}
-                approvedBy={user.uid}
-                tournamentStatus={selected.status}
-              />
-
-              <div className="pt-5 mt-5 border-t border-slate-100">
-                <Toggle
-                  name="openAccess"
-                  checked={selected.openAccess}
-                  onChange={this.handleToggleOpenAccess}
-                  label="Mở tự do — bỏ hẳn bước duyệt"
-                  hint="Chỉ dùng cho giải nội bộ hoặc buổi tập huấn"
-                />
-                {selected.openAccess && (
-                  <p className="m-0 mt-2 text-xs text-red-700 bg-red-50 border border-red-200
-                    rounded-control px-3 py-2.5">
-                    <i className="fa-solid fa-triangle-exclamation mr-1.5" aria-hidden="true" />
-                    Ai đăng nhập cũng chấm điểm được trên giải này. Nhớ tắt lại khi xong.
-                  </p>
-                )}
-              </div>
             </SectionCard>
           )}
 

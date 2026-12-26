@@ -238,7 +238,7 @@ class StaffApprovalPanel extends Component<StaffApprovalPanelProps, StaffApprova
               ? 'Giải đã đóng — không nhận đơn xin quyền nữa.'
               : tournamentStatus === 'deleted'
               ? 'Giải đã xoá — danh sách này giữ lại để tra ai từng trực sân nào.'
-              : 'Giải chưa mở nên chưa nhận được đơn. Bấm “Mở giải” ở trên.'}
+              : 'Giải chưa mở nên chưa nhận được đơn. Bấm “Mở giải” để bắt đầu nhận.'}
           </p>
         )}
 

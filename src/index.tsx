@@ -110,9 +110,9 @@ ReactDOM.render(
 
         <Route
           path="/thiet-dat"
-          render={() => (
+          render={({ location }: RouteComponentProps) => (
             <AuthGate title="Thiết đặt" reason="Trang này dành cho chủ giải.">
-              {(user) => <SettingContainer user={user} />}
+              {(user) => <SettingContainer user={user} linkKey={location.key} />}
             </AuthGate>
           )}
         />
