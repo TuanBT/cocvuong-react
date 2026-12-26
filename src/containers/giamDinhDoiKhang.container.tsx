@@ -51,8 +51,26 @@ interface TournamentSetting {
   };
 }
 
-/** Co chu cua so 1 / 2 tren phim cham diem, theo be ngang man hinh */
-const SCORE_LABEL = 'text-[18vw] sm:text-[14vw] md:text-[12vw] font-black text-white drop-shadow-lg leading-none';
+/**
+ * So 1 / 2 tren phim cham diem, phong het co phim.
+ *
+ * Ve bang SVG chu khong dat co chu theo vw/vh: phim cao thap tuy may (thanh dia
+ * chi an hien, xoay ngang, dong bao mat mang), dat theo vw thi hoac nho lot
+ * thom hoac bi cat. SVG tu vua khung theo ca hai chieu.
+ *
+ * Khung viewBox om sat net so o co chu 100. Khai san thanh hang so vi
+ * `ScoreKey` boc React.memo — tao moi moi lan render la ca bon phim ve lai.
+ */
+const bigDigit = (digit: number) => (
+  <svg viewBox="0 0 66 74" className="block w-full h-full drop-shadow-lg" aria-hidden="true">
+    <text x="33" y="73" textAnchor="middle" fontSize="100" fontWeight="900" fill="#fff">{digit}</text>
+  </svg>
+);
+const DIGIT_1 = bigDigit(1);
+const DIGIT_2 = bigDigit(2);
+
+/** Khung cua so ben trong phim: chua le mong de so khong cham mep */
+const SCORE_LABEL = 'absolute inset-2.5';
 
 /**
  * Trang giam dinh doi khang - dung tren dien thoai doc, cam tay suot tran.
@@ -458,19 +476,19 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
               value={2}
               onPress={this.redAddition}
               ariaLabel="Đỏ cộng 2 điểm"
-              className="flex-1 bg-gradient-to-br from-red-600 to-red-700 active:brightness-110"
+              className="relative flex-1 bg-gradient-to-br from-red-600 to-red-700 active:brightness-110"
               labelClassName={SCORE_LABEL}
             >
-              2
+              {DIGIT_2}
             </ScoreKey>
             <ScoreKey
               value={1}
               onPress={this.redAddition}
               ariaLabel="Đỏ cộng 1 điểm"
-              className="flex-1 bg-gradient-to-br from-red-500 to-red-600 active:brightness-110"
+              className="relative flex-1 bg-gradient-to-br from-red-500 to-red-600 active:brightness-110"
               labelClassName={SCORE_LABEL}
             >
-              1
+              {DIGIT_1}
             </ScoreKey>
           </div>
 
@@ -479,19 +497,19 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
               value={2}
               onPress={this.blueAddition}
               ariaLabel="Xanh cộng 2 điểm"
-              className="flex-1 bg-gradient-to-br from-blue-600 to-blue-700 active:brightness-110"
+              className="relative flex-1 bg-gradient-to-br from-blue-600 to-blue-700 active:brightness-110"
               labelClassName={SCORE_LABEL}
             >
-              2
+              {DIGIT_2}
             </ScoreKey>
             <ScoreKey
               value={1}
               onPress={this.blueAddition}
               ariaLabel="Xanh cộng 1 điểm"
-              className="flex-1 bg-gradient-to-br from-blue-500 to-blue-600 active:brightness-110"
+              className="relative flex-1 bg-gradient-to-br from-blue-500 to-blue-600 active:brightness-110"
               labelClassName={SCORE_LABEL}
             >
-              1
+              {DIGIT_1}
             </ScoreKey>
           </div>
         </div>
