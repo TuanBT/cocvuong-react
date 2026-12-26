@@ -1,6 +1,9 @@
 import { initializeApp, FirebaseApp } from 'firebase/app';
 import { getDatabase, Database } from 'firebase/database';
-import { getAuth, Auth, setPersistence, browserLocalPersistence } from 'firebase/auth';
+import {
+  getAuth, initializeAuth, Auth, browserLocalPersistence, browserPopupRedirectResolver,
+  browserSessionPersistence, indexedDBLocalPersistence,
+} from 'firebase/auth';
 import { assertDbPrefix } from './firebaseDb';
 
 // Dev và prod dùng chung một DB, tách bằng tiền tố đường dẫn (src/firebaseDb.ts).
@@ -42,7 +45,6 @@ const firebaseConfig = {
 // Initialize Firebase
 const app: FirebaseApp = initializeApp(firebaseConfig);
 const database: Database = getDatabase(app);
-const auth: Auth = getAuth(app);
 
 /**
  * Phien dang nhap phai song qua reload VA qua lan mo app sau.
@@ -51,12 +53,23 @@ const auth: Auth = getAuth(app);
  * thang dung san), va giam dinh ky an danh ngam - mat phien la uid doi, ma
  * da claim se bao "da co nguoi dung".
  *
- * Trinh duyet chan storage (che do rieng tu, cookie bi khoa) thi lenh nay
- * that bai; khong chan duong chay tiep - app van dung duoc trong mot phien.
+ * Phai khai noi luu NGAY LUC KHOI TAO, dung goi `setPersistence` sau `getAuth`:
+ * `getAuth` uu tien IndexedDB nen moi lan mo tab no doi phien ra khoi
+ * localStorage, cho xong mot luot mang roi `setPersistence` moi doi nguoc lai.
+ * Trong khoang do tab dang mo san doc thay "khong con ai dang nhap" va go luon
+ * man cham - mo giam sat thi quyen la giam sat doi khang ben kia mat dong ho.
+ *
+ * localStorage dung dau de phien dang co o may nguoi dung giu nguyen cho. Hai
+ * noi sau la duong lui khi trinh duyet khoa localStorage.
+ *
+ * Bo e2e chay tren Node khong co cac noi luu nay nen dung `getAuth` thuong.
  */
-setPersistence(auth, browserLocalPersistence).catch(() => {
-  /* trinh duyet khong cho luu - chap nhan phien tam thoi */
-});
+const auth: Auth = typeof window === 'undefined'
+  ? getAuth(app)
+  : initializeAuth(app, {
+    persistence: [browserLocalPersistence, indexedDBLocalPersistence, browserSessionPersistence],
+    popupRedirectResolver: browserPopupRedirectResolver,
+  });
 
 export { database, auth };
 export default app;
