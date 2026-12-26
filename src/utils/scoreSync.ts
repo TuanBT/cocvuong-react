@@ -13,6 +13,8 @@ export interface ScoreSyncConfig {
   combatArenaNoIndex: number;
   refereeIndex: number;
   arena: string;
+  /** Trận giám định đang thấy trên máy lúc bấm */
+  matchNo?: number;
 }
 
 export interface ScoreSubscribeConfig {
@@ -20,6 +22,8 @@ export interface ScoreSubscribeConfig {
   tournamentNoIndex: TournamentId;
   combatArenaNoIndex: number;
   arena?: string;
+  /** Trận Giám Sát đang mở. Là hàm vì một lần đăng ký dùng cho cả buổi, qua nhiều trận */
+  matchNo: () => number | undefined;
 }
 
 /**
@@ -29,16 +33,22 @@ export interface ScoreSubscribeConfig {
  * hoàn toàn: rules từ chối (mã bị mở khoá, giải đã đóng) thì giám định vẫn
  * thấy toast "+1 điểm" và máy vẫn rung, còn giám sát thì không nhận gì —
  * giữa trận không có cách nào biết mình đang bấm vào hư không.
+ *
+ * Phiếu mang theo SỐ TRẬN: máy mất mạng thì Firebase giữ phiếu lại, có mạng mới
+ * gửi, lúc đó Giám Sát có thể đã sang trận khác. Hai màu ghi số riêng, kẻo phiếu
+ * xanh của trận mới "bảo lãnh" cho phiếu đỏ còn sót của trận cũ.
  */
 export function sendScoreFromGiamDinh(
   config: ScoreSyncConfig,
   color: 'red' | 'blue',
   score: number
 ): Promise<void> {
-  const { db, tournamentNoIndex, combatArenaNoIndex, refereeIndex } = config;
+  const { db, tournamentNoIndex, combatArenaNoIndex, refereeIndex, matchNo = null } = config;
   const path = `tournament/${tournamentNoIndex}/combatArena/${combatArenaNoIndex}/referee/${refereeIndex}`;
 
-  const updateData = color === 'red' ? { redScore: score } : { blueScore: score };
+  const updateData = color === 'red'
+    ? { redScore: score, redMatch: matchNo }
+    : { blueScore: score, blueMatch: matchNo };
   return update(ref(db, path), updateData);
 }
 
@@ -46,7 +56,8 @@ export function sendScoreFromGiamDinh(
  * Đăng ký nhận điểm cho Giám Sát từ Firebase
  *
  * @param onTableUpdate callback nhận NGUYÊN bảng giám định, đúng `numReferee` ô,
- *   mỗi snapshot một lần (bao gồm cả lúc bảng reset về 0)
+ *   mỗi snapshot một lần (bao gồm cả lúc bảng reset về 0). Phiếu của trận khác
+ *   coi như chưa bấm; phiếu không ghi số trận (máy chưa tải bản mới) vẫn tính.
  *
  * ⚠️ Đừng tách lại thành callback cho từng ô. Phiên chấm có thể chốt ngay trong
  * callback, và lệnh xoá bảng bắn `onValue` LỒNG vào giữa vòng lặp đang chạy:
@@ -59,7 +70,7 @@ export function subscribeScoreForGiamSat(
   numReferee: number,
   onTableUpdate: (referees: RefereeScore[]) => void
 ): () => void {
-  const { db, tournamentNoIndex, combatArenaNoIndex } = config;
+  const { db, tournamentNoIndex, combatArenaNoIndex, matchNo } = config;
 
   const refereePath = `tournament/${tournamentNoIndex}/combatArena/${combatArenaNoIndex}/referee`;
   const refereeRef = ref(db, refereePath);
@@ -68,10 +79,14 @@ export function subscribeScoreForGiamSat(
     const refereeData = snapshot.val();
     if (!refereeData) return;
 
+    const current = Number(matchNo());
+    const vote = (score?: number, votedFor?: number) =>
+      votedFor == null || Number(votedFor) === current ? score || 0 : 0;
+
     onTableUpdate(
       Array.from({ length: numReferee }, (_, i) => ({
-        redScore: refereeData[i]?.redScore || 0,
-        blueScore: refereeData[i]?.blueScore || 0,
+        redScore: vote(refereeData[i]?.redScore, refereeData[i]?.redMatch),
+        blueScore: vote(refereeData[i]?.blueScore, refereeData[i]?.blueMatch),
       }))
     );
   });

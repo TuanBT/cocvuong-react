@@ -96,7 +96,6 @@ interface GiamSatDoiKhangState {
     // Arena selection modal
     // Match choose modal
     showModalChooseMatch: boolean;
-    matchChooseValue: string;
     // Confirm modal
     showModalConfirm: boolean;
     confirmTitle: string;
@@ -291,7 +290,6 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             isPrioritizeUnitName: false,
             showCodeBoard: false,
             showModalChooseMatch: false,
-            matchChooseValue: '',
             showModalConfirm: false,
             confirmTitle: '',
             confirmBody: '',
@@ -589,7 +587,8 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                     db: this.db,
                     tournamentNoIndex: this.tournamentNoIndex,
                     combatArenaNoIndex: this.combatArenaNoIndex,
-                    arena: this.combatArenaNoIndex === 0 ? 'A' : 'B'
+                    arena: this.combatArenaNoIndex === 0 ? 'A' : 'B',
+                    matchNo: () => this.matchNoCurrent
                 },
                 this.numReferee,
                 this.onRefereeTable
@@ -653,7 +652,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         }
         //C
         if (e.which === 67) {
-            this.chooseMatch();
+            this.setState({ showModalChooseMatch: true });
         }
         //T
         if (e.which === 84) {
@@ -678,12 +677,19 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         return String(round);
     }
 
+    /** Vẽ lại màn hình VÀ ghi cả trận lên Firebase. Chỉ cần vẽ thì gọi `drawMatch` */
     showValue(): void {
-        // Early return if match data not loaded
-        if (!this.match) {
-            return;
-        }
+        if (!this.match) return;
 
+        if (this.combatObj && this.matchNoCurrentIndex !== undefined) {
+            // Use smartSet for offline support
+            smartSet(this.db, 'tournament/' + this.tournamentNoIndex + '/combat/' + this.matchNoCurrentIndex, this.combatObj[this.matchNoCurrentIndex]);
+        }
+        this.drawMatch();
+    }
+
+    drawMatch(): void {
+        if (!this.match) return;
 
         //Khung thông tin về trận đấu
         const newState: Partial<GiamSatDoiKhangState> = {};
@@ -771,9 +777,6 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
         //Khung các giám định - Hiện điểm các giám định
         if (this.combatObj && this.matchNoCurrentIndex !== undefined) {
-            // Use smartSet for offline support
-            smartSet(this.db, 'tournament/' + this.tournamentNoIndex + '/combat/' + this.matchNoCurrentIndex, this.combatObj[this.matchNoCurrentIndex]);
-
             newState.refereeScores = this.buildRefereeLamps();
         }
 
@@ -827,23 +830,9 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
     saveMatch(): void {
         if (this.match && this.matchNoCurrentIndex !== undefined) {
             saveMatchData(this.writeCtx, this.matchNoCurrentIndex, this.match);
-        }
-    }
-
-    //Gõ số để đi đến trận đấu
-    chooseMatch = (): void => {
-
-        const matchChooseStr = this.state.matchChooseValue;
-        const matchChoose = parseInt(matchChooseStr, 10);
-
-        if (matchChooseStr != null && matchChooseStr !== "") {
-            if (this.combatObj && (matchChoose < 1 || matchChoose > this.combatObj.length)) {
-                toast.error("Vui lòng nhập số thứ tự trận đấu lớn hơn 1!");
-                return;
-            }
-            this.setState({ showModalChooseMatch: false, matchChooseValue: '' });
-            this.matchNoCurrent = matchChoose;
-            this.restoreMatch();
+            // Mất mạng thì lệnh ghi nằm trong hàng chờ, không có onValue nào vẽ
+            // lại. Đừng gọi showValue: nó xếp hàng thêm một lệnh ghi đè CẢ trận.
+            this.drawMatch();
         }
     }
 
@@ -1560,7 +1549,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         const { user, access } = this.props;
         const {
             showCodeBoard,
-            showModalChooseMatch, matchChooseValue,
+            showModalChooseMatch,
             showModalConfirm, confirmTitle, confirmBody, confirmWinnerColor,
             showModalShortcut,
             tournamentName, arenaName,

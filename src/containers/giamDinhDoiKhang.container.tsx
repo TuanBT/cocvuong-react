@@ -89,6 +89,8 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
   path: string = "";
   combatArenaNoIndex: number = 0;
   tournamentNoIndex: TournamentId = '0';
+  /** Tran dang hien tren may nay — gui kem moi cu bam, xem `sendScoreFromGiamDinh` */
+  matchNo: number | undefined;
 
   presenceCleanup: (() => void) | null = null;
   unsubCode: (() => void) | null = null;
@@ -272,6 +274,7 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
     onValue(lastMatchRef, (snapshot) => {
       const matchCurrentNoIndex = snapshot.val() - 1;
       const matchCurrentNo = matchCurrentNoIndex + 1;
+      this.matchNo = Number(snapshot.val()) || undefined;
       this.setState({ gdMatch: "Trận số " + matchCurrentNo });
       this.path = "tournament/" + this.tournamentNoIndex + "/combatArena/" + this.combatArenaNoIndex + "/referee/" + this.referreIndex;
     });
@@ -327,7 +330,8 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
       tournamentNoIndex: this.tournamentNoIndex,
       combatArenaNoIndex: this.combatArenaNoIndex,
       refereeIndex: this.referreIndex,
-      arena: this.combatArenaNoIndex === 0 ? 'A' : 'B'
+      arena: this.combatArenaNoIndex === 0 ? 'A' : 'B',
+      matchNo: this.matchNo
     }, 'red', score).catch(this.reportScoreFailed);
 
     toast.error("+" + score + " điểm cho ĐỎ", {
@@ -344,7 +348,8 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
       tournamentNoIndex: this.tournamentNoIndex,
       combatArenaNoIndex: this.combatArenaNoIndex,
       refereeIndex: this.referreIndex,
-      arena: this.combatArenaNoIndex === 0 ? 'A' : 'B'
+      arena: this.combatArenaNoIndex === 0 ? 'A' : 'B',
+      matchNo: this.matchNo
     }, 'blue', score).catch(this.reportScoreFailed);
 
     toast.info("+" + score + " điểm cho XANH", {

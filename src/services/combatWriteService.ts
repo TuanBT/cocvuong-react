@@ -63,6 +63,25 @@ export function resetFighterState(fighter: Fighter): void {
 }
 
 /**
+ * Trả một trận về như lúc chưa đấu ("Cài lại trận đấu").
+ *
+ * `result` = "W.x" là dấu `replaceFighter` dựa vào để đưa người thắng lên, nên
+ * phải GIỮ; chỉ gỡ người thắng lần trước ra, trả ô về chỗ trống. Bản cũ xoá luôn
+ * dấu này: cài lại xong không ai lên được trận sau. Giải đã lỡ cài lại bằng bản
+ * cũ thì ô nào chưa ai điền vẫn còn chữ "W.x" ở tên — lấy lại dấu từ đó.
+ */
+export function resetMatch(match: CombatMatch): void {
+  match.match.win = '';
+  for (const side of ['redFighter', 'blueFighter'] as FighterSide[]) {
+    const f = match.fighters[side];
+    if (!f) continue;
+    resetFighterState(f);
+    if (!f.result && /^W\.\d+$/.test(f.name)) f.result = f.name;
+    if (f.result) Object.assign(f, { name: f.result, code: '', country: '' });
+  }
+}
+
+/**
  * Guard "Bạn không thể chấm lại trận đấu này!" trong redWin/blueWin.
  *
  * Chặn khi kết quả của trận này ĐÃ ĐƯỢC DÙNG: có ô W.x/L.x ở trận sau đã được

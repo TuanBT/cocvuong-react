@@ -25,6 +25,7 @@ import {
   isPrefixFree, reissueTournamentCodes, resolvePrefix, spacedCode, splitLegacySeats, syncTournamentCodes,
 } from '../services/accessCodeService';
 import { isAdmin } from '../services/adminService';
+import { resetMatch, zeroRefereeScores } from '../services/combatWriteService';
 import { pageOf, paginate } from '../utils/pagination';
 
 /** Bang chon giai la luoi 2 cot — 5 dong vua mot man, khong phai cuon */
@@ -588,51 +589,38 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
   // ==================== Thiet dat ====================
 
   resetTournament = () => {
-    get(ref(this.db, 'tournament/' + this.index + '/')).then((snapshot) => {
-      const tournamentData = snapshot.val();
-      if (!tournamentData) return;
+    const path = 'tournament/' + this.index;
+    get(ref(this.db, path)).then((snapshot) => {
+      const { combat, combatArena, martial, martialArena } = snapshot.val() || {};
 
-      for (let i = 0; i < tournamentData.combat.length; i++) {
-        const red = tournamentData.combat[i].fighters.redFighter;
-        const blue = tournamentData.combat[i].fighters.blueFighter;
-        for (const f of [red, blue]) {
-          f.caution.bound = 0;
-          f.caution.fall = 0;
-          f.caution.medical = 0;
-          f.caution.remind = 0;
-          f.caution.warning = 0;
-          f.result = "";
-          f.score = 0;
-        }
-        tournamentData.combat[i].match.win = "";
+      for (const m of combat || []) resetMatch(m);
+
+      for (const arena of combatArena || []) {
+        arena.lastMatch = { no: 1 };
+        arena.referee = zeroRefereeScores(arena.referee?.length || 0);
       }
 
-      for (let i = 0; i < tournamentData.combatArena.length; i++) {
-        tournamentData.combatArena[i].lastMatch.no = 1;
-        for (let j = 0; j < tournamentData.combatArena[i].referee.length; j++) {
-          tournamentData.combatArena[i].referee[j].redScore = 0;
-          tournamentData.combatArena[i].referee[j].blueScore = 0;
+      for (const content of martial || []) {
+        for (const team of content.team || []) {
+          team.finalScore = 0;
+          // Con co nay thi giam dinh cham lai bi tu choi — xem `submitMartialRefereeScore`
+          delete team.finalScoreOverride;
+          for (const r of team.refereeMartial || []) r.score = 0;
         }
       }
 
-      for (let i = 0; i < tournamentData.martial.length; i++) {
-        for (let j = 0; j < tournamentData.martial[i].team.length; j++) {
-          tournamentData.martial[i].team[j].finalScore = 0;
-          for (let k = 0; k < tournamentData.martial[i].team[j].refereeMartial.length; k++) {
-            tournamentData.martial[i].team[j].refereeMartial[k].score = 0;
-          }
-        }
+      for (const arena of martialArena || []) {
+        arena.lastMatchMartial = { matchMartialNo: 1, teamMartialNo: 1 };
       }
 
-      for (let i = 0; i < tournamentData.martialArena.length; i++) {
-        tournamentData.martialArena[i].lastMatchMartial.matchMartialNo = 1;
-        tournamentData.martialArena[i].lastMatchMartial.teamMartialNo = 1;
-      }
-
-      update(ref(this.db, 'tournament/' + this.index + '/'), tournamentData).then(() => {
-        toast.success("Cài đặt trận đấu thành công!");
-      });
-    });
+      // Chi ghi nhanh vua doi: ghi lai ca giai la de luon thiet dat ai do vua sua.
+      // Giai chi co mot mon thi nhanh kia khong ton tai, bo qua.
+      const changed = Object.entries({ combat, combatArena, martial, martialArena }).filter(([, v]) => v);
+      return update(ref(this.db, path), Object.fromEntries(changed));
+    }).then(
+      () => toast.success("Cài đặt trận đấu thành công!"),
+      () => toast.error("Chưa cài lại được trận đấu. Kiểm tra mạng rồi thử lại.")
+    );
   }
 
   resetSetting = () => {
