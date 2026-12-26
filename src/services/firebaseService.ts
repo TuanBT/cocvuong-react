@@ -353,7 +353,9 @@ export const subscribeSlotPresence = (
   const db = getFirebaseDb();
   const presenceRef = ref(db, 'presence/giam_dinh');
 
-  onValue(presenceRef, (snapshot) => {
+  // Huy bang ham `onValue` tra ve, KHONG dung `off(presenceRef)`: cai do go het
+  // moi nguoi nghe cua nhanh nay — dong bang ma la den tren man giam sat dung im
+  return onValue(presenceRef, (snapshot) => {
     const data = snapshot.val() || {};
     const out = new Set<string>();
     for (const key of Object.keys(data)) {
@@ -361,6 +363,4 @@ export const subscribeSlotPresence = (
     }
     callback(out);
   });
-
-  return () => off(presenceRef);
 };
