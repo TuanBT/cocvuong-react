@@ -326,21 +326,57 @@ export const setSlotPresence = (
   };
 };
 
-/** Tap hop cac `slot` dang online — dung ve den tren bang ma. */
+/**
+ * Mat ket noi lien tuc qua ngan nay moi bao len man hinh.
+ *
+ * Man giam sat chieu cho ca san xem: mang chap chon mot nhip hay giam dinh tai
+ * lai trang ma den cu bat tat thi ai cung tuong he thong dang hong.
+ */
+export const PRESENCE_GRACE_MS = 10000;
+
+/**
+ * Tap hop cac `slot` dang online — dung ve den tren man giam sat va bang ma.
+ * Co ket noi thi bao ngay, mat ket noi thi cho het `graceMs` moi bao.
+ */
 export const subscribeSlotPresence = (
-  callback: (onlineSlots: Set<string>) => void
+  callback: (onlineSlots: Set<string>) => void,
+  db: Database = getFirebaseDb(),
+  graceMs: number = PRESENCE_GRACE_MS
 ): (() => void) => {
-  const db = getFirebaseDb();
-  const presenceRef = ref(db, 'presence/giam_dinh');
+  const shown = new Set<string>();
+  const leaving = new Map<string, ReturnType<typeof setTimeout>>();
 
   // Huy bang ham `onValue` tra ve, KHONG dung `off(presenceRef)`: cai do go het
   // moi nguoi nghe cua nhanh nay — dong bang ma la den tren man giam sat dung im
-  return onValue(presenceRef, (snapshot) => {
+  const stop = onValue(ref(db, 'presence/giam_dinh'), (snapshot) => {
     const data = snapshot.val() || {};
-    const out = new Set<string>();
+    const online = new Set<string>();
     for (const key of Object.keys(data)) {
-      if (data[key]?.online && data[key]?.slot) out.add(String(data[key].slot));
+      if (data[key]?.online && data[key]?.slot) online.add(String(data[key].slot));
     }
-    callback(out);
+
+    let joined = false;
+    online.forEach((slot) => {
+      clearTimeout(leaving.get(slot));
+      leaving.delete(slot);
+      if (!shown.has(slot)) {
+        shown.add(slot);
+        joined = true;
+      }
+    });
+    shown.forEach((slot) => {
+      if (online.has(slot) || leaving.has(slot)) return;
+      leaving.set(slot, setTimeout(() => {
+        leaving.delete(slot);
+        shown.delete(slot);
+        callback(new Set(shown));
+      }, graceMs));
+    });
+    if (joined) callback(new Set(shown));
   });
+
+  return () => {
+    stop();
+    leaving.forEach((timer) => clearTimeout(timer));
+  };
 };
