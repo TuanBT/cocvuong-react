@@ -37,6 +37,7 @@ import {
 
 import { subscribeSlotPresence } from '../services/firebaseService';
 import { slotString } from '../services/accessCodeService';
+import RefereeStatusBar from '../components/referee/RefereeStatusBar';
 
 import { AppUser } from '../services/authService';
 import { SupervisorAccess } from '../components/tournament/RequestAccessPanel';
@@ -1499,41 +1500,10 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             a: this.combatArenaNoIndex,
             r: i - 1,
         }));
-        const icon = (
-            <i className={`fa-solid ${isOnline ? 'fa-circle-check' : 'fa-triangle-exclamation'}`} aria-hidden="true" />
-        );
 
         return (
             <div key={i} className="bg-white rounded-xl shadow-lg overflow-hidden flex-1 flex flex-col relative">
-                {/* Ca thanh doi mau chu khong chi mot cham: nguoi truc phai liec
-                    tu xa la biet. Vang chu khong do/xanh duong — hai mau do la
-                    mau goc. Kem hinh va chu de khong phai doan theo mau. */}
-                <div
-                    role="status"
-                    id={`referee-online-${i}`}
-                    data-online={isOnline}
-                    aria-label={isOnline ? `Giám định ${i} đã kết nối` : `Giám định ${i} chưa kết nối`}
-                    title={isOnline ? 'Đã kết nối' : 'Chưa kết nối — máy giám định chưa vào hoặc rớt mạng'}
-                    className={`flex-shrink-0 px-[0.3vh] py-[0.4vh] text-center font-bold leading-tight
-                        whitespace-nowrap transition-colors
-                        ${isOnline ? 'bg-emerald-600 text-white' : 'bg-amber-300 text-amber-950'}`}
-                >
-                    {/* Co chu chan theo ca vw: man 4:3 cot nay hep, chi theo vh
-                        thi so giam dinh bi cat mat. 5 giam dinh thi o thap, chi
-                        du cho mot dong — them dong nua la day ca man hinh len. */}
-                    {isShowFiveReferee ? (
-                        <div className="text-[min(1.9vh,1.15vw)] flex items-center justify-center gap-[0.4vh]">
-                            {icon} Giám định {i}
-                        </div>
-                    ) : (
-                        <>
-                            <div className="text-[min(2.2vh,1.35vw)]">Giám định {i}</div>
-                            <div className="text-[min(1.7vh,1vw)] font-semibold flex items-center justify-center gap-[0.4vh]">
-                                {icon} {isOnline ? 'Đã kết nối' : 'Chưa kết nối'}
-                            </div>
-                        </>
-                    )}
-                </div>
+                <RefereeStatusBar no={i} isOnline={isOnline} layout={isShowFiveReferee ? 'icon' : 'stacked'} />
                 <div className="flex-1 flex">
                     <div
                         className="flex-1 flex items-center justify-center text-[4vh] leading-none font-bold border-r border-slate-200"

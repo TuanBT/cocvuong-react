@@ -17,6 +17,9 @@ import CodeBoardModal from '../components/tournament/CodeBoardModal';
 import { displayTournamentName, resetDemoTournament } from '../services/demoService';
 import { AccountIdentityRow, AccountSignOutItem } from '../components/auth';
 import NotificationBell from '../components/tournament/NotificationBell';
+import RefereeStatusBar from '../components/referee/RefereeStatusBar';
+import { subscribeSlotPresence } from '../services/firebaseService';
+import { slotString } from '../services/accessCodeService';
 
 // Import Offline Service
 import {
@@ -119,6 +122,8 @@ interface GiamSatThiQuyenState {
   matchMartialTeam: MartialFighterData[];
   averageScore: string;
   refereeScores: string[];
+  /** Slot giam dinh dang online — to mau thanh ten o cot phai */
+  onlineSlots: Set<string>;
   matchTime: string;
   timerBgColor: string;
   refereeResultBox: string;
@@ -152,6 +157,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
   
   // Offline network listener cleanup
   networkCleanup: (() => void) | null = null;
+  presenceCleanup: (() => void) | null = null;
 
   // Round labels
   fistRound: string;
@@ -325,6 +331,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
       matchMartialTeam: [],
       averageScore: '000',
       refereeScores: ['00', '00', '00', '00', '00'],
+      onlineSlots: new Set<string>(),
       matchTime: '00:00',
       timerBgColor: this.silverColor,
       refereeResultBox: '000',
@@ -409,6 +416,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
     this.tournamentNoIndex = access.tournament.id;
     this.martialArenaNoIndex = access.arenaIndex;
     this.arenaNo = access.arenaIndex === 0 ? 'A' : 'B';
+    this.presenceCleanup = subscribeSlotPresence((slots) => this.setState({ onlineSlots: slots }));
     this.main();
   }
 
@@ -429,6 +437,8 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
     if (this.networkCleanup) {
       this.networkCleanup();
     }
+    this.presenceCleanup?.();
+    this.presenceCleanup = null;
   }
 
   main(): void {
@@ -892,6 +902,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
       matchMartialTeam,
       averageScore,
       refereeScores,
+      onlineSlots,
       matchTime,
       timerBgColor,
       refereeResultBox,
@@ -1327,11 +1338,19 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
             {/* Cot phai: diem giam dinh */}
             <div className="bg-gradient-to-b from-slate-50 to-slate-200 border-l border-slate-300 flex flex-col divide-y divide-slate-300 overflow-hidden" style={{ width: '20%' }}>
               {refereeList.map(i => (
-                <div key={i} className="flex-1 min-h-0 flex items-center gap-[1vh] px-[1.5vh]">
-                  <span className="flex-shrink-0 text-[2vh] font-bold text-slate-600 leading-[1.15] whitespace-nowrap">Giám định {i}</span>
-                  {/* Diem tu co theo phan rong con lai: man 4:3 cot nay hep,
-                      co chu co dinh thi so dinh sat vao chu "Giám định" */}
-                  <div className="flex-1 min-w-0">
+                <div key={i} className="flex-1 min-h-0 flex">
+                  {/* O ten dung ben trai, cao het hang: dat nam ngang tren dau
+                      thi 5 giam dinh khong con cho cho so diem */}
+                  <RefereeStatusBar
+                    no={i}
+                    layout="stacked"
+                    className="w-[46%] flex flex-col justify-center"
+                    isOnline={onlineSlots.has(slotString({
+                      t: access.tournament.id, kind: 'martial', a: access.arenaIndex, r: i - 1,
+                    }))}
+                  />
+                  {/* Diem tu co theo phan rong con lai: man 4:3 cot nay hep */}
+                  <div className="flex-1 min-w-0 flex flex-col justify-center px-[1.5vh]">
                     <FitText
                       maxVh={isShowFiveReferee ? 7 : 10}
                       minVh={3}
