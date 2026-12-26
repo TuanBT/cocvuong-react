@@ -42,6 +42,11 @@ class AuthGate extends Component<AuthGateProps, AuthGateState> {
   state: AuthGateState = { user: null, ready: false };
 
   componentDidMount() {
+    // Dat ten tab ngay tu cong, dung doi trang con: trang con chi dung len sau
+    // khi dang nhap / chon giai / duoc duyet xong. Truoc do moi tab deu mang
+    // chung mot cai ten, mo hai man giam sat thi khong biet tab nao la tab nao.
+    if (this.props.title) document.title = this.props.title;
+
     this.unsubscribe = onAuthChanged((user) => {
       const ok = user && (this.props.allowAnonymous || !user.isAnonymous);
       this.setState({ user: ok ? user : null, ready: true });
