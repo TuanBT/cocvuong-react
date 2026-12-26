@@ -996,14 +996,18 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
               </div>
             </div>
             {/* Skeleton Body */}
-            <div className="flex flex-col" style={{ height: '94%' }}>
+            <div className="flex flex-col bg-gradient-to-b from-slate-50 to-slate-200" style={{ height: '94%' }}>
               {/* Skeleton: thong tin luot thi (noi dung · ten VDV · don vi) */}
-              <div className="flex-1 min-h-0 bg-slate-300 border-b border-slate-400/50"></div>
+              <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-[2vh]">
+                <div className="h-[4vh] w-1/2 bg-slate-300/70 rounded-lg"></div>
+                <div className="h-[6vh] w-2/3 bg-slate-300 rounded-lg"></div>
+                <div className="h-[4vh] w-1/3 bg-slate-300/70 rounded-lg"></div>
+              </div>
               {/* Skeleton: Dong ho + BXH | Diem tong | Giam dinh (55%) */}
-              <div className="flex items-stretch" style={{ height: '55%' }}>
-                <div className="bg-slate-300 border-r border-slate-400/50" style={{ width: '18%' }}></div>
-                <div className="flex-1 bg-slate-400"></div>
-                <div className="bg-slate-300 border-l border-slate-400/50" style={{ width: '20%' }}></div>
+              <div className="flex items-stretch gap-[1.2vh] px-[1.2vh] pb-[1.2vh]" style={{ height: '55%' }}>
+                <div className="bg-slate-300 rounded-[2vh]" style={{ width: '18%' }}></div>
+                <div className="flex-1 bg-slate-400 rounded-[2vh]"></div>
+                <div className="bg-slate-300 rounded-[2vh]" style={{ width: '20%' }}></div>
               </div>
             </div>
           </div>
@@ -1059,7 +1063,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
             </FitText>
           </div>
           <div className="flex items-center gap-3 flex-shrink-0 justify-self-end z-10">
-            <span className="bg-slate-200 px-4 py-1.5 rounded font-bold text-base">{arenaName}</span>
+            <span className="bg-slate-200 px-4 py-1.5 rounded-lg font-bold text-base">{arenaName}</span>
 
             {/* Ban cham nhanh phai nhin thay duoc: man hinh nay giong het man
                 giai that, khong bao thi co nguoi cham ca buoi vao ban thu.
@@ -1187,14 +1191,15 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
           </div>
         </div>
 
-        {/* Main Content — cung kieu man giam sat doi khang: cac vung nam sat
-            nhau, ngan bang duong ke manh. Moi vung mot the bo tron (co khe +
-            bong do) thi man hinh thanh mot dong cuc roi, nhin roi mat */}
-        <div className="flex-1 min-h-0 flex flex-col relative" style={{ height: '94%' }}>
+        {/* Main Content — mot nen lien tu tren xuong, chi cac khoi o nua duoi
+            bo goc. Vuong het va dinh sat nhau thi nhin gat; ma vung nao cung
+            thanh the rieng thi lai ra mot dong cuc roi — nen thong tin luot thi
+            nam thang tren nen, dong ho + bang xep hang chung MOT khoi */}
+        <div className="flex-1 min-h-0 flex flex-col relative bg-gradient-to-b from-slate-50 to-slate-200" style={{ height: '94%' }}>
 
           {/* Thong tin luot thi: noi dung · ten VDV · don vi la MOT cum thong tin,
               phan cap bang co chu / mau chu chu khong tach thanh khoi rieng */}
-          <div className="relative flex-1 min-h-0 bg-gradient-to-b from-slate-50 to-slate-200 border-b border-slate-300 px-[7vh] py-[1vh] flex flex-col items-stretch justify-center gap-[0.8vh]">
+          <div className="relative flex-1 min-h-0 px-[7vh] py-[1vh] flex flex-col items-stretch justify-center gap-[0.8vh]">
             <button
               onClick={this.prevMatchMartial}
               title="Lượt trước"
@@ -1243,7 +1248,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
           </div>
 
           {/* Row 4: Dong ho + BXH | Diem tong | Diem giam dinh */}
-          <div className="flex items-stretch" style={{ height: '55%' }}>
+          <div className="flex items-stretch gap-[1.2vh] px-[1.2vh] pb-[1.2vh]" style={{ height: '55%' }}>
 
             {/* Cot trai: dong ho (tren) + bang xep hang (duoi) */}
             {(() => {
@@ -1251,7 +1256,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
               const hiddenCount = Math.max(0, ranked.length - 4) + pending.length;
 
               return (
-                <div className="flex flex-col border-r border-slate-300" style={{ width: '18%' }}>
+                <div className="flex flex-col rounded-[2vh] overflow-hidden bg-white shadow-md" style={{ width: '18%' }}>
                   {/* Dong ho - phan tren */}
                   <div
                     onClick={this.startTimer}
@@ -1272,7 +1277,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
                   {/* Bang xep hang - phan duoi, bam de xem day du */}
                   <div
                     onClick={() => this.setState({ showRankingModal: true })}
-                    className="bg-white border-t border-slate-300 flex-1 min-h-0 flex flex-col overflow-hidden cursor-pointer transition-colors hover:bg-slate-50"
+                    className="bg-white flex-1 min-h-0 flex flex-col overflow-hidden cursor-pointer transition-colors hover:bg-slate-50"
                     title="Xem đầy đủ bảng xếp hạng"
                   >
                     {/* Khong tieu de: huy hieu hang 1-2-3 da noi day la bang xep hang,
@@ -1328,7 +1333,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
                 cua man doi khang. Bam de mo bang cham diem */}
             <div
               onClick={this.takeMainScore}
-              className="flex-1 min-w-0 bg-amber-600 flex items-center justify-center cursor-pointer select-none transition-[filter] hover:brightness-105"
+              className="flex-1 min-w-0 bg-amber-600 rounded-[2vh] shadow-md flex items-center justify-center cursor-pointer select-none transition-[filter] hover:brightness-105"
             >
               <div className="text-[min(40vh,24vw)] font-black text-white leading-none tabular-nums">
                 {averageScore}
@@ -1336,9 +1341,9 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
             </div>
 
             {/* Cot phai: diem giam dinh */}
-            <div className="bg-gradient-to-b from-slate-50 to-slate-200 border-l border-slate-300 flex flex-col divide-y divide-slate-300 overflow-hidden" style={{ width: '20%' }}>
+            <div className="flex flex-col gap-[0.8vh]" style={{ width: '20%' }}>
               {refereeList.map(i => (
-                <div key={i} className="flex-1 min-h-0 flex">
+                <div key={i} className="flex-1 min-h-0 flex bg-white rounded-[1.6vh] shadow-md overflow-hidden">
                   {/* O ten dung ben trai, cao het hang: dat nam ngang tren dau
                       thi 5 giam dinh khong con cho cho so diem */}
                   <RefereeStatusBar
@@ -1350,11 +1355,11 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
                     }))}
                   />
                   {/* Diem tu co theo phan rong con lai: man 4:3 cot nay hep */}
-                  <div className="flex-1 min-w-0 flex flex-col justify-center px-[1.5vh]">
+                  <div className="flex-1 min-w-0 flex flex-col justify-center px-[0.8vh]">
                     <FitText
                       maxVh={isShowFiveReferee ? 7 : 10}
                       minVh={3}
-                      className="text-right"
+                      className="text-center"
                       innerClassName="font-bold text-slate-800 leading-none tabular-nums"
                     >
                       {refereeScores[i - 1] || '00'}
