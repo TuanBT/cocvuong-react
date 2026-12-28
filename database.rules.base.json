@@ -256,6 +256,20 @@
       ".write": false
     },
 
+    // ----- Nhật ký giải ---------------------------------------------------------
+    // Chỉ admin soi lại bằng Firebase CLI (`node read-log.mjs`), app không đọc.
+    // Cửa ghi cố ý mở cho mọi tài khoản đã đăng nhập, KHÔNG gắn với ghế hay sân:
+    // nhật ký phải ghi được cả lúc người ta đang mất quyền chấm.
+    "tournamentLog": {
+      "$t": {
+        // Để xoá hẳn một giải thì xoá luôn nhật ký của nó
+        ".write": "root.child('tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && !root.child('tournament/'+$t+'/setting/ownerUid').exists()) || root.child('appAdmin/'+auth.uid).val() === true",
+        "$s": {
+          ".write": "auth != null"
+        }
+      }
+    },
+
     "presence": {
       ".read": true,
       "$k": {

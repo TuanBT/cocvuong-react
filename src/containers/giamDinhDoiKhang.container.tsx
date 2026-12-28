@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 import { REFEREE_COUNT } from '../constants/rounds';
 import { sendScoreFromGiamDinh } from '../utils/scoreSync';
 import { setSlotPresence } from '../services/firebaseService';
+import { logEvent, logSend, startLog } from '../services/logService';
 import { ensureAnonymous } from '../services/authService';
 import { displayTournamentName } from '../services/demoService';
 import {
@@ -93,6 +94,7 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
   matchNo: number | undefined;
 
   presenceCleanup: (() => void) | null = null;
+  stopLog: (() => void) | null = null;
   unsubCode: (() => void) | null = null;
   uid = '';
   code = '';
@@ -135,6 +137,7 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
 
     this.unsubCode?.();
     this.unsubCode = null;
+    this.stopLog?.();
   }
 
   /**
@@ -171,6 +174,9 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
       ready: true,
     });
 
+    this.stopLog = startLog(this.db, session.slot.t, {
+      vai: 'Giám định đối kháng', san: session.slot.a, ghe: session.slot.r + 1, uid,
+    });
     void reclaimSession(session).catch(() => undefined);
     this.watchCode();
     this.main();
@@ -194,9 +200,11 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
     this.unsubCode = subscribeCode(this.code, (data: AccessCode | null) => {
       if (!data) {
         this.setState({ lock: 'closed' });
+        logEvent('mat-ghe', { vi: 'dong-giai' });
         this.stopPresence();
       } else if (data.claimedUid !== this.uid) {
         this.setState({ lock: 'unlocked' });
+        logEvent('mat-ghe', { vi: 'mo-khoa' });
         this.stopPresence();
       } else {
         this.setState({ lock: null });
@@ -217,6 +225,7 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
     get(child(ref(this.db), 'tournament/' + this.tournamentNoIndex + '/setting')).then((snapshot) => {
       this.settingObj = snapshot.val();
       if (this.settingObj) {
+        if (this.settingObj.demo === true) this.stopLog?.();
         this.setState({
           tournamentName: displayTournamentName(this.settingObj, 'combat'),
           isDemo: this.settingObj.demo === true,
@@ -325,14 +334,16 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
 
   redAddition = (score: number) => {
     this.buzz();
-    sendScoreFromGiamDinh({
+    const sent = sendScoreFromGiamDinh({
       db: this.db,
       tournamentNoIndex: this.tournamentNoIndex,
       combatArenaNoIndex: this.combatArenaNoIndex,
       refereeIndex: this.referreIndex,
       arena: this.combatArenaNoIndex === 0 ? 'A' : 'B',
       matchNo: this.matchNo
-    }, 'red', score).catch(this.reportScoreFailed);
+    }, 'red', score);
+    sent.catch(this.reportScoreFailed);
+    logSend('bam', { mau: 'do', diem: score, tran: this.matchNo }, sent);
 
     toast.error("+" + score + " điểm cho ĐỎ", {
       position: "top-left",
@@ -343,14 +354,16 @@ class GiamDinhDoiKhangContainer extends Component<GiamDinhDoiKhangContainerProps
 
   blueAddition = (score: number) => {
     this.buzz();
-    sendScoreFromGiamDinh({
+    const sent = sendScoreFromGiamDinh({
       db: this.db,
       tournamentNoIndex: this.tournamentNoIndex,
       combatArenaNoIndex: this.combatArenaNoIndex,
       refereeIndex: this.referreIndex,
       arena: this.combatArenaNoIndex === 0 ? 'A' : 'B',
       matchNo: this.matchNo
-    }, 'blue', score).catch(this.reportScoreFailed);
+    }, 'blue', score);
+    sent.catch(this.reportScoreFailed);
+    logSend('bam', { mau: 'xanh', diem: score, tran: this.matchNo }, sent);
 
     toast.info("+" + score + " điểm cho XANH", {
       position: "top-right",

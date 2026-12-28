@@ -19,6 +19,7 @@ import { AccountIdentityRow, AccountSignOutItem } from '../components/auth';
 import NotificationBell from '../components/tournament/NotificationBell';
 import RefereeStatusBar from '../components/referee/RefereeStatusBar';
 import { subscribeSlotPresence } from '../services/firebaseService';
+import { logEvent, logSeats, startLog } from '../services/logService';
 import { noFocusOnClick } from '../utils/helpers';
 import { slotString } from '../services/accessCodeService';
 
@@ -159,6 +160,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
   // Offline network listener cleanup
   networkCleanup: (() => void) | null = null;
   presenceCleanup: (() => void) | null = null;
+  stopLog: (() => void) | null = null;
 
   // Round labels
   fistRound: string;
@@ -417,7 +419,15 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
     this.tournamentNoIndex = access.tournament.id;
     this.martialArenaNoIndex = access.arenaIndex;
     this.arenaNo = access.arenaIndex === 0 ? 'A' : 'B';
-    this.presenceCleanup = subscribeSlotPresence((slots) => this.setState({ onlineSlots: slots }));
+    if (!access.tournament.demo) {
+      this.stopLog = startLog(this.db, access.tournament.id, {
+        vai: 'Giám sát thi quyền', san: access.arenaIndex, uid: this.props.user.uid,
+      });
+    }
+    this.presenceCleanup = subscribeSlotPresence((slots) => {
+      this.setState({ onlineSlots: slots });
+      logSeats(slots, `${this.tournamentNoIndex}:martial:gd:${this.martialArenaNoIndex}:`);
+    });
     this.main();
   }
 
@@ -440,6 +450,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
     }
     this.presenceCleanup?.();
     this.presenceCleanup = null;
+    this.stopLog?.();
   }
 
   main(): void {
@@ -710,6 +721,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
         this.heldTurn = { matchIdx, teamIdx };
       } else {
         this.heldTurn = null;
+        logEvent('san-kia-giu', { noiDung: matchIdx + 1, luot: teamIdx + 1 });
         toast.error(`Sân ${claim.heldBy === 0 ? 'A' : 'B'} đang chấm lượt thi này!`);
       }
     }).catch(() => { /* mất mạng: cứ để chấm như cũ */ });
@@ -717,6 +729,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
 
   restoreMatch(): void {
     this.syncTurnLock();
+    logEvent('chuyen-luot', { noiDung: this.matchMartialNoCurrent, luot: this.teamMartialNoCurrent });
 
     smartSet(this.db, 'tournament/' + this.tournamentNoIndex + '/martialArena/' + this.martialArenaNoIndex + '/lastMatchMartial', {
       "matchMartialNo": this.matchMartialNoCurrent,
@@ -783,6 +796,10 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
       this.teamNoCurrentIndex,
       parseInt(this.refereeMartialScore) || 0
     );
+    logEvent('chot-tay', {
+      noiDung: this.matchNoCurrentIndex + 1, luot: this.teamNoCurrentIndex + 1,
+      diem: parseInt(this.refereeMartialScore) || 0,
+    });
     this.refereeMartialScore = "";
     this.setState({ 
       refereeResultBox: '000',
@@ -820,6 +837,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
   }
 
   startTimer = (): void => {
+    logEvent('dong-ho', { chay: !this.timer, giay: this.timerCoundown });
     if (this.timer) {
       this.stopTimer();
       this.setState({ timerBgColor: this.yellowColor });

@@ -34,6 +34,7 @@ import {
   ref, get, set, update, remove, child, onValue, off,
 } from '../firebaseDb';
 import { auth, database } from '../firebase';
+import { logEvent } from './logService';
 import type { TournamentId } from '../types';
 
 /**
@@ -781,6 +782,8 @@ export async function moveToOwnSeat(
  * dung ma cu.
  */
 export async function unlockCode(code: string): Promise<void> {
+  // Chỉ ghi hai số sau (môn + sân, ghế); hai số đầu là bí mật của giải
+  logEvent('mo-khoa', { ghe: code.slice(PREFIX_LENGTH) });
   await remove(ref(database, `accessCode/${code}/claimedUid`));
 }
 

@@ -24,6 +24,7 @@ import {
   PREFIX_LENGTH, TournamentCodePlan,
   isPrefixFree, reissueTournamentCodes, resolvePrefix, spacedCode, splitLegacySeats, syncTournamentCodes,
 } from '../services/accessCodeService';
+import { logEvent, startLog } from '../services/logService';
 import { isAdmin } from '../services/adminService';
 import { resetMatch, zeroRefereeScores } from '../services/combatWriteService';
 import { pageOf, paginate } from '../utils/pagination';
@@ -353,6 +354,7 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
   handleOpen = async () => {
     try {
       await openTournament(this.index);
+      this.logAction('mo-giai');
       await this.refreshSummary();
       toast.success('Đã mở giải — từ giờ giải nhận được đơn xin quyền giám sát.');
     } catch {
@@ -370,6 +372,7 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
   handleClose = async () => {
     try {
       const revoked = await closeTournament(this.index);
+      this.logAction('dong-giai');
       await this.refreshSummary();
       toast.success(`Đã đóng giải và thu hồi ${revoked} mã giám định.`);
     } catch {
@@ -380,6 +383,7 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
   handleReopen = async () => {
     try {
       await reopenTournament(this.index);
+      this.logAction('mo-lai-giai');
       await this.refreshSummary();
       toast.info('Đã mở lại giải. Mã giám định phải cấp lại — bấm “Cấp lại toàn bộ mã”.');
     } catch {
@@ -588,7 +592,16 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
 
   // ==================== Thiet dat ====================
 
+  /** Viec cua chu giai lam doi dien bien ca giai — ghi vao nhat ky cua giai dang chon */
+  logAction(type: string, data?: Record<string, unknown>) {
+    if (this.state.selected?.demo) return;
+    const stop = startLog(this.db, this.index, { vai: 'Thiết đặt', uid: this.props.user.uid });
+    logEvent(type, data);
+    stop();
+  }
+
   resetTournament = () => {
+    this.logAction('cai-lai-tran');
     const path = 'tournament/' + this.index;
     get(ref(this.db, path)).then((snapshot) => {
       const { combat, combatArena, martial, martialArena } = snapshot.val() || {};
@@ -712,7 +725,10 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
         await syncTournamentIndex(index);
         void this.refreshSummary();
       }
-      if (needCodeSync) await this.syncCodes();
+      if (needCodeSync) {
+        this.logAction('doi-so-ghe', { namGiamDinh: this.state.useFiveReferees, haiSan: this.state.useArenaB });
+        await this.syncCodes();
+      }
       // Co luot go moi chen vao giua thi de no bao trang thai, dung de len
       if (!this.saveTimer) this.setState({ saveState: 'saved' });
     } catch {

@@ -178,6 +178,7 @@ export function addPendingWrite(path: string, data: any, operation: 'set' | 'upd
   
   pendingWrites.push(write);
   savePendingWrites(pendingWrites);
+  logEvent('cho-ghi', { duong: path });
   
   console.log(`[Offline] Added pending write: ${path}`);
   return write.id;
@@ -234,6 +235,7 @@ export function getPendingWritesCount(): number {
 
 import { ref, set, update, Database } from '../firebaseDb';
 import type { TournamentId } from '../types';
+import { logEvent } from './logService';
 
 /**
  * Sync tất cả pending writes lên Firebase
@@ -272,6 +274,7 @@ export async function syncPendingWrites(
       if (isPermissionDenied(err)) {
         removePendingWrite(write.id);
         rejected++;
+        logEvent('bi-tu-choi', { duong: write.path });
         console.warn(`[Offline] Rejected by rules, dropped: ${write.path}`);
       } else {
         console.error(`[Offline] Failed to sync: ${write.path}`, err);
@@ -280,6 +283,7 @@ export async function syncPendingWrites(
     }
   }
 
+  logEvent('gui-bu', { duoc: success, hong: failed, tuChoi: rejected });
   console.log(`[Offline] Sync complete: ${success} success, ${failed} failed, ${rejected} rejected`);
 
   // Nuot loi o day la kieu hong te nhat: nguoi dung tuong da cham xong

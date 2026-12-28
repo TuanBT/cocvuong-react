@@ -601,6 +601,7 @@ export async function purgeTournament(id: TournamentId): Promise<void> {
   await remove(ref(database, `tournamentRequest/${id}`)).catch(() => undefined);
   await remove(ref(database, `tournamentStaff/${id}`)).catch(() => undefined);
   await clearTournamentPresence(id);
+  await remove(ref(database, `tournamentLog/${id}`)).catch(() => undefined);
   await remove(ref(database, `tournament/${id}`));
   await dropTournamentIndex(id);
 }

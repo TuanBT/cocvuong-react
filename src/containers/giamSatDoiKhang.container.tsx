@@ -11,7 +11,8 @@ import 'react-toastify/dist/ReactToastify.css';
 import { COLORS } from '../constants/colors';
 import { ROUNDS, REFEREE_COUNT, TIME_SCORE } from '../constants/rounds';
 
-import { CombatScoreSession, SCORE_TICK_MS } from '../services/combatScoreSession';
+import { CombatScoreSession, SCORE_TICK_MS, type ScoreStep } from '../services/combatScoreSession';
+import { logEvent, logSeats, startLog } from '../services/logService';
 import { DEFAULT_COMBAT_CONST, DEFAULT_MATCH_OBJ } from '../constants/settings';
 import FitText from '../components/common/FitText';
 
@@ -195,6 +196,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
     // Den online cua tung may giam dinh
     presenceCleanup: (() => void) | null = null;
+    stopLog: (() => void) | null = null;
 
     // Firebase database reference
     db: Database;
@@ -432,7 +434,15 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         // — im lang thi khong phan biet duoc "chua vao" voi "vao roi ma khong
         // bam". Bang ma cung co den nay nhung no nam trong modal, ma giua tran
         // thi khong ai mo modal ra xem.
-        this.presenceCleanup = subscribeSlotPresence((slots) => this.setState({ onlineSlots: slots }));
+        if (!access.tournament.demo) {
+            this.stopLog = startLog(this.db, access.tournament.id, {
+                vai: 'Giám sát đối kháng', san: access.arenaIndex, uid: this.props.user.uid,
+            });
+        }
+        this.presenceCleanup = subscribeSlotPresence((slots) => {
+            this.setState({ onlineSlots: slots });
+            logSeats(slots, `${this.tournamentNoIndex}:combat:gd:${this.combatArenaNoIndex}:`);
+        });
 
         this.main();
     }
@@ -472,6 +482,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         if (this.presenceCleanup) {
             this.presenceCleanup();
         }
+        this.stopLog?.();
     }
 
     main(): void {
@@ -830,6 +841,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
     saveMatch(): void {
         if (this.match && this.matchNoCurrentIndex !== undefined) {
             saveMatchData(this.writeCtx, this.matchNoCurrentIndex, this.match);
+            logEvent('sua-tay', this.logScore());
             // Mất mạng thì lệnh ghi nằm trong hàng chờ, không có onValue nào vẽ
             // lại. Đừng gọi showValue: nó xếp hàng thêm một lệnh ghi đè CẢ trận.
             this.drawMatch();
@@ -909,6 +921,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         // Update lastMatch - use smartSet for offline support
         if (this.matchNoCurrent !== undefined) {
             setLastMatch(this.writeCtx, this.matchNoCurrent);
+            logEvent('chuyen-tran', { tran: this.matchNoCurrent });
             
             // Update local cache immediately
             cacheCombatArena(this.tournamentNoIndex, this.combatArenaNoIndex, {
@@ -936,6 +949,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
         if (!canRescoreMatch(this.combatObj, this.matchNoCurrent)) {
             toast.error("Bạn không thể chấm lại trận đấu này!");
+            logEvent('chan-cham-lai', { tran: this.matchNoCurrent });
             return;
         }
 
@@ -943,6 +957,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
         this.confirmCallback = () => {
             if (this.temporaryWin === "red" && this.match && this.matchNoCurrentIndex !== undefined) {
+                logEvent('thang', { ...this.logScore(), mau: 'do', hiep: this.round });
                 this.stopTimer();
                 this.replaceFighter("red");
                 setTimeout(() => {
@@ -976,6 +991,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
         if (!canRescoreMatch(this.combatObj, this.matchNoCurrent)) {
             toast.error("Bạn không thể chấm lại trận đấu này!");
+            logEvent('chan-cham-lai', { tran: this.matchNoCurrent });
             return;
         }
 
@@ -983,6 +999,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
         this.confirmCallback = () => {
             if (this.temporaryWin === "blue" && this.match && this.matchNoCurrentIndex !== undefined) {
+                logEvent('thang', { ...this.logScore(), mau: 'xanh', hiep: this.round });
                 this.stopTimer();
                 this.replaceFighter("blue");
                 setTimeout(() => {
@@ -1190,7 +1207,35 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
     //Hàm dùng để thay thế những trận đấu có ký hiệu W. và L. trong giải đấu
     replaceFighter(winColor: string): void {
         if (!this.match || !this.combatObj || this.matchNoCurrent === undefined) return;
-        replaceFighterWrite(this.writeCtx, this.combatObj, this.matchNoCurrent, this.match, winColor);
+        const filled = replaceFighterWrite(this.writeCtx, this.combatObj, this.matchNoCurrent, this.match, winColor);
+        logEvent('len-nhanh', { tran: this.matchNoCurrent, toiTran: filled < 0 ? null : filled + 1 });
+    }
+
+    /** Điểm và lỗi của trận hiện tại, dạng gọn cho nhật ký. Chạy ngay trước lúc chốt thắng nên không được ném lỗi */
+    private logScore(): Record<string, unknown> {
+        const side = (f?: Fighter) => f && [
+            f.score, f.caution?.remind, f.caution?.warning, f.caution?.medical, f.caution?.fall, f.caution?.bound, f.legStrike ? 1 : 0,
+        ];
+        // Mỗi góc: điểm, NN, CC, YT, té ngã, ra biên, đòn chân
+        return {
+            tran: this.matchNoCurrent,
+            do: side(this.match?.fighters?.redFighter),
+            xanh: side(this.match?.fighters?.blueFighter),
+        };
+    }
+
+    /** Nhật ký phiếu: lên điểm, bấm thêm vào chuỗi đã lên điểm, hay hết giờ mà chưa đủ quá bán */
+    private logStep({ tally, done }: ScoreStep, expired: boolean): void {
+        const red = done.map((v) => v.redScore);
+        const blue = done.map((v) => v.blueScore);
+        if (!red.some(Boolean) && !blue.some(Boolean)) return;
+        const scored = tally.red !== 0 || tally.blue !== 0;
+        logEvent(scored ? 'len-diem' : expired ? 'bo-chuoi' : 'bam-them', {
+            tran: this.matchNoCurrent,
+            ...(scored ? { cong: [tally.red, tally.blue] } : {}),
+            phieuDo: red,
+            phieuXanh: blue,
+        });
     }
 
     /**
@@ -1203,6 +1248,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         if (!this.match || this.matchNoCurrentIndex === undefined) return;
 
         const step = this.scoreSession.receive(referees);
+        this.logStep(step, false);
         commitScoreStep(this.writeCtx, this.matchNoCurrentIndex, this.match, step);
         this.showValue();
     }
@@ -1213,6 +1259,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
         const step = this.scoreSession.tick();
         if (!step.changed) return;
+        this.logStep(step, true);
         commitScoreStep(this.writeCtx, this.matchNoCurrentIndex, this.match, step);
         // Chỉ vẽ lại đèn, không gọi showValue vì nó ghi cả trận
         this.setState({ refereeScores: this.buildRefereeLamps() });
@@ -1222,6 +1269,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         if (this.timerCoundown === undefined) return;
 
         if (this.timerCoundown < 0) {
+            logEvent('het-gio', { ...this.logScore(), hiep: this.round });
             //Hiệp 1 kết thúc
             if (this.round === this.fistRound) {
                 this.round = this.breakRound;
@@ -1300,6 +1348,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
     }
 
     startTimer = (): void => {
+        logEvent('dong-ho', { chay: !this.timer, hiep: this.round, con: this.timerCoundown, tran: this.matchNoCurrent });
         if (this.timer) {
             this.stopTimer();
             this.setState({ timerBgColor: this.yellowColor });
@@ -1361,6 +1410,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
     }
 
     resetTimer = (): void => {
+        logEvent('dong-ho-lai', { hiep: this.round, con: this.timerCoundown, tran: this.matchNoCurrent });
         // Dừng timer nếu đang chạy
         this.stopTimer();
         // Reset về thời gian hiệp đầu

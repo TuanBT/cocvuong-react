@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 // Import Martial Write Service (logic ghi thi quyền — dùng chung với bộ test e2e)
 import { submitMartialRefereeScore } from '../services/martialWriteService';
 import { setSlotPresence } from '../services/firebaseService';
+import { logEvent, logSend, startLog } from '../services/logService';
 import { ensureAnonymous } from '../services/authService';
 import { displayTournamentName } from '../services/demoService';
 import {
@@ -62,6 +63,7 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
   settingObj: TournamentSetting | null = null;
   numReferee: number = 3;
   presenceCleanup: (() => void) | null = null;
+  stopLog: (() => void) | null = null;
   unsubCode: (() => void) | null = null;
   uid = '';
   code = '';
@@ -113,6 +115,7 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
     this.stopPresence();
     this.unsubCode?.();
     this.unsubCode = null;
+    this.stopLog?.();
   }
 
   /**
@@ -150,6 +153,9 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
     });
 
     document.addEventListener("keydown", this._handleKeyDown);
+    this.stopLog = startLog(this.db, session.slot.t, {
+      vai: 'Giám định thi quyền', san: session.slot.a, ghe: session.slot.r + 1, uid,
+    });
     void reclaimSession(session).catch(() => undefined);
     this.watchCode();
     this.main();
@@ -170,9 +176,11 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
     this.unsubCode = subscribeCode(this.code, (data: AccessCode | null) => {
       if (!data) {
         this.setState({ lock: 'closed' });
+        logEvent('mat-ghe', { vi: 'dong-giai' });
         this.stopPresence();
       } else if (data.claimedUid !== this.uid) {
         this.setState({ lock: 'unlocked' });
+        logEvent('mat-ghe', { vi: 'mo-khoa' });
         this.stopPresence();
       } else if (this.slot && !opensSlot(data, this.slot)) {
         void this.moveSeat(this.slot);
@@ -206,6 +214,7 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
     get(child(ref(this.db), 'tournament/' + this.tournamentNoIndex + '/setting')).then((snapshot) => {
       this.settingObj = snapshot.val();
       if (this.settingObj) {
+        if (this.settingObj.demo === true) this.stopLog?.();
         if (this.settingObj.martial.isShowFiveReferee === true) {
           this.numReferee = 5;
         }
@@ -319,14 +328,19 @@ class GiamDinhThiQuyenContainer extends Component<GiamDinhThiQuyenContainerProps
     // Bị từ chối (sân khác đang giữ lượt, hoặc Giám Sát đã chốt điểm tay) thì
     // PHẢI nói ra — báo "thành công" trong khi điểm không lên là kiểu mất điểm
     // giữa trận không ai phát hiện được.
-    submitMartialRefereeScore(
+    const sent = submitMartialRefereeScore(
       { db: this.db, tournamentIndex: this.tournamentNoIndex, arenaIndex: this.martialArenaNoIndex },
       this.matchNoCurrentIndex,
       this.teamNoCurrentIndex,
       this.referreIndex,
       scoreValue,
       this.numReferee
-    ).then((finalScore) => {
+    );
+    // `tong: null` = bị từ chối: sân kia đang giữ lượt hoặc giám sát đã chốt tay
+    logSend('cham', {
+      noiDung: this.matchNoCurrentIndex + 1, luot: this.teamNoCurrentIndex + 1, diem: scoreValue,
+    }, sent, (tong) => ({ tong }));
+    sent.then((finalScore) => {
       if (finalScore === null) {
         toast.error("Chưa ghi được điểm — lượt thi này đang do sân khác chấm hoặc Giám Sát đã chốt điểm tổng.");
       } else {

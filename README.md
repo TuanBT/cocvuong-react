@@ -205,6 +205,7 @@ src/
     martialWriteService.ts   chấm điểm, tính tổng, xếp hạng thi quyền
     accessCodeService.ts     số của giải, mã 4 số, phiên chấm của giám định
     offlineService.ts        hàng đợi ghi khi mất mạng
+    logService.ts            nhật ký giải cho admin soi lại
     authService.ts · staffService.ts · adminService.ts
   utils/
     scheduleBuilder.ts   Excel thô → lịch đối kháng + nhánh đấu
@@ -212,6 +213,7 @@ src/
     scoreSync.ts         giám định gửi điểm ↔ giám sát nhận
   constants/         settings mặc định, 22 schema nhánh đấu, màu, vòng đấu
 database.rules.json  security rules — tầng chặn thật sự
+read-log.mjs         đọc nhật ký một giải
 tests/e2e/           bộ test đầu-cuối headless
 ```
 
@@ -235,6 +237,37 @@ lại được.
 **Quy ước quan trọng:** logic không được nằm trong container. Mọi thứ test cần
 gọi đều phải ở `services/` hoặc `utils/` — nhờ vậy bộ e2e gọi được **code thật**
 chứ không chép lại, và sửa `src/` là test bắt được ngay.
+
+## Nhật ký giải
+
+Mỗi màn giám sát và giám định tự ghi lại diễn biến vào `tournamentLog/{giải}`:
+từng cú bấm và bao lâu thì máy chủ nhận, chuỗi nào lên điểm hay bị bỏ, sửa điểm
+tay, chốt thắng, chuyển trận, rớt mạng, ghế nào sáng đèn, lỗi ngầm. Chỉ admin
+đọc, từ máy đã `firebase login`; trong app không có màn nào hiện nó.
+
+```bash
+node read-log.mjs                          # các giải đang có nhật ký
+node read-log.mjs 0 --tom-tat              # giải 0: tóm tắt từng máy
+node read-log.mjs 0 --tran=12              # mọi việc của trận 12, đúng thứ tự giờ
+node read-log.mjs 0 --loai=mat-mang,bo-chuoi
+```
+
+**Nhật ký không bao giờ được cản việc chấm** (xem [src/services/logService.ts](src/services/logService.ts)):
+gom trong bộ nhớ khoảng 10 giây mới gửi một lệnh, ghi hỏng thì bỏ và tự tắt. Rules
+cho mọi tài khoản đã đăng nhập ghi, không gắn với ghế hay sân. Bản chấm nhanh không
+ghi nhật ký. Xoá hẳn một giải thì nhật ký của nó cũng mất.
+
+Máy chết đột ngột (hết pin) mất tối đa khoảng 10 giây cuối của chính nó; phiếu nó
+đã gửi vẫn thấy được ở dòng `len-diem` / `bo-chuoi` của màn giám sát.
+
+| Loại | Nghĩa |
+|---|---|
+| `bam` | Giám định đối kháng bấm; `ms` = máy chủ nhận sau bao lâu, thiếu `ms` = chưa bao giờ được nhận |
+| `len-diem` · `bam-them` · `bo-chuoi` | Đủ quá bán · bấm thêm khi chuỗi đã lên điểm · hết 2 giây mà chưa đủ |
+| `cham` · `chot-tay` | Giám định quyền gửi điểm (`tong: null` = bị từ chối) · giám sát chốt điểm tổng |
+| `sua-tay` · `het-gio` · `thang` | Kèm `do`/`xanh` = điểm, NN, CC, YT, té ngã, ra biên, đòn chân |
+| `mat-mang` · `co-mang` · `ghe-sang` | Máy này rớt / nối lại · các ghế giám sát đang thấy sáng đèn |
+| `cho-ghi` · `gui-bu` · `bi-tu-choi` | Lệnh ghi phải xếp hàng · gửi lại xong · bị rules từ chối |
 
 ## Kiểm thử
 
