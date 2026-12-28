@@ -13,12 +13,17 @@
  *     `fighters`. Hai sân chạy song song luôn có máy cầm mirror cũ; ghi rộng
  *     là xoá mất việc sân kia vừa làm.
  *   · Cộng dồn (điểm) phải đi qua `runTransaction`, không đọc-sửa-ghi.
+ *   · Nhận dữ liệu về thì CHỈ VẼ, không ghi ngược lại. Bản vừa nhận có thể đã
+ *     cũ: màn Giám Sát từng ghi lại cả trận mỗi lần nhận, và sân B chỉ cần mở
+ *     màn là xoá mất điểm sân A vừa cộng ở trận 1.
  */
 
 import { Database, ref, runTransaction } from '../firebaseDb';
-import { smartSet, smartUpdate } from './offlineService';
+import { isOnline, smartSet, smartUpdate } from './offlineService';
+import { logEvent } from './logService';
 import type { ScoreStep } from './combatScoreSession';
-import { CombatMatch, Fighter, RefereeScore, TournamentId } from '../types';
+import { TIME_SCORE } from '../constants/rounds';
+import { Caution, CombatMatch, Fighter, RefereeScore, ScoreHit, TournamentId } from '../types';
 
 // ==================== Context ====================
 
@@ -28,7 +33,14 @@ export interface CombatWriteContext {
   tournamentIndex: TournamentId;
   /** Index sân: 0 = Sân A, 1 = Sân B */
   arenaIndex: number;
+  /** Tên riêng của lần mở màn này, xem `newScreenId` */
+  screenId: string;
+  /** Giờ máy chủ trừ giờ máy này (ms) — từ `.info/serverTimeOffset` */
+  clockOffset: number;
 }
+
+/** Mã ngắn ngẫu nhiên, đủ để không trùng trong một trận */
+export const newScreenId = (): string => Math.random().toString(36).slice(2, 8);
 
 // ==================== Đường dẫn Firebase ====================
 
@@ -60,6 +72,8 @@ export function resetFighterState(fighter: Fighter): void {
   fighter.score = 0;
   fighter.legStrike = false;
   fighter.caution = { bound: 0, fall: 0, medical: 0, remind: 0, warning: 0 };
+  delete fighter.hit;
+  delete fighter.edits;
 }
 
 /**
@@ -159,53 +173,96 @@ export function replaceFighter(
   return -1;
 }
 
+/** Hai màn thấy cú bấm đầu lệch nhau chừng này trở lại thì vẫn là một chuỗi; hai chuỗi thật cách nhau ít nhất `TIME_SCORE` */
+const SAME_CHAIN_MS = TIME_SCORE * 1000 * 0.75;
+const MAX_TRIES = 5;
+
 /**
- * Cộng thêm `delta` vào ô điểm của một góc — bằng transaction, nên hai sân
- * cùng chốt một trận thì CẢ HAI lần cộng đều vào (bug no-match-lock-across-arenas).
+ * Chuỗi `hit` đã được cộng rồi chưa.
  *
- * @param fallback giá trị mirror đã cộng sẵn, dùng khi mất mạng
+ * Màn này tự biết chuỗi của mình (CombatScoreSession), nên gặp dấu của chính
+ * mình thì chỉ trùng khi đúng y một mốc — đồng hồ có nhảy cũng không chặn nhầm.
+ * Gặp dấu của màn khác thì so mốc mở chuỗi. Lúc thử lại mà màn kia đã cộng
+ * chuỗi SAU rồi thì chuỗi này nó cũng thấy và cộng rồi.
  */
-function bumpFighterScore(
+function isCounted(last: ScoreHit | undefined, hit: ScoreHit, retrying: boolean): boolean {
+  if (!last || last.arena !== hit.arena) return false;
+  if (last.by === hit.by) return last.at === hit.at;
+  const gap = last.at - hit.at;
+  return retrying ? gap > -SAME_CHAIN_MS : Math.abs(gap) < SAME_CHAIN_MS;
+}
+
+/**
+ * Sửa một góc VĐV bằng transaction: đọc số mới nhất trên máy chủ rồi mới đổi.
+ *
+ * `change` trả `undefined` là "việc này đã làm rồi, thôi". Rớt mạng giữa chừng
+ * thì không biết máy chủ đã nhận chưa nên phải thử lại, vì thế `change` BẮT BUỘC
+ * tự nhận ra việc của mình đã có trong dữ liệu.
+ *
+ * ⚠️ Mọi lệnh Giám Sát ghi vào góc của trận ĐANG ĐẤU phải đi qua đây. Trộn với
+ * `update` nhiều ô (kiểu `fighters/redFighter/score`) lúc transaction còn đang
+ * bay thì SDK giữ mãi số cũ trên màn đó, bấm tiếp là ghi số sai lên máy chủ.
+ */
+function editFighter(
   ctx: CombatWriteContext,
   matchIndex: number,
   side: FighterSide,
-  delta: number,
-  fallback: number
+  change: (f: Fighter, retrying: boolean) => Fighter | undefined,
+  note: Record<string, unknown>,
+  tries = 1
 ): void {
-  const path = `${fighterSidePath(ctx.tournamentIndex, matchIndex, side)}/score`;
-  runTransaction(ref(ctx.db, path), (current) =>
-    (typeof current === 'number' ? current : 0) + delta
-  ).catch((err) => {
-    // Mất mạng / rules từ chối: rơi về đường ghi có hàng đợi offline
-    console.warn('[combat] cộng điểm bằng transaction hỏng, ghi bù:', err);
-    smartSet(ctx.db, path, fallback);
-  });
+  const row = { tran: matchIndex + 1, goc: side === 'redFighter' ? 'do' : 'xanh', ...note };
+  runTransaction(ref(ctx.db, fighterSidePath(ctx.tournamentIndex, matchIndex, side)), (f: Fighter | null) =>
+    // null: máy này chưa có dữ liệu góc này — trả nguyên để SDK hỏi máy chủ rồi gọi lại
+    f ? change(f, tries > 1) : f
+  ).then(
+    ({ committed }) => {
+      if (!committed) logEvent('da-cong', row);
+    },
+    (err) => {
+      if (err?.message !== 'permission_denied' && tries < MAX_TRIES) {
+        editFighter(ctx, matchIndex, side, change, note, tries + 1);
+        return;
+      }
+      console.warn('[combat] không ghi được điểm:', err);
+      logEvent('cong-hong', { ...row, loi: String(err?.message) });
+    }
+  );
+}
+
+/**
+ * Cộng điểm MỘT chuỗi đòn vào một góc, đúng một lần.
+ *
+ * Mấy màn cùng mở một sân thì màn nào cũng thấy đủ phiếu và cùng gọi vào đây.
+ * Điểm và dấu của chuỗi (`hit`) nằm chung một transaction: màn tới sau đọc thấy
+ * dấu thì thôi.
+ */
+function addChainPoint(ctx: CombatWriteContext, matchIndex: number, side: FighterSide, points: number, hit: ScoreHit): void {
+  editFighter(ctx, matchIndex, side, (f, retrying) =>
+    isCounted(f.hit, hit, retrying) ? undefined : { ...f, score: (f.score || 0) + points, hit },
+  { cong: points });
 }
 
 /**
  * Ghi kết quả một nhịp của CombatScoreSession: cộng điểm vào trận, xoá các
  * phiếu đã xử lý.
  *
- * Cộng điểm đi qua transaction trên ĐÚNG ô `score`. Bản cũ `score +=` trên
- * mirror rồi `set` cả node `fighters`: vừa nuốt mất một lần cộng khi hai sân
- * chốt cùng lúc (score-commit-lost-update), vừa xoá tên VĐV sân kia vừa điền.
+ * Không cộng trước vào bản `match` đang cầm: transaction bắn `onValue` ngay tại
+ * chỗ nên màn hình vẫn nhảy liền, còn cộng tay thì lúc màn khác đã cộng chuỗi
+ * này rồi, màn hình sẽ thừa một điểm mà không ai sửa lại.
  */
 export function commitScoreStep(
   ctx: CombatWriteContext,
   matchIndex: number,
-  match: CombatMatch,
-  { tally, done }: ScoreStep
+  { tally, openedAt, done }: ScoreStep
 ): void {
-  // Mirror lên trước để màn hình nhảy ngay; onValue sẽ chỉnh lại theo giá trị thật
-  match.fighters.redFighter.score += tally.red;
-  match.fighters.blueFighter.score += tally.blue;
-
-  if (tally.red !== 0) {
-    bumpFighterScore(ctx, matchIndex, 'redFighter', tally.red, match.fighters.redFighter.score);
-  }
-  if (tally.blue !== 0) {
-    bumpFighterScore(ctx, matchIndex, 'blueFighter', tally.blue, match.fighters.blueFighter.score);
-  }
+  const add = (side: FighterSide, points: number, since: number) => {
+    if (!points) return;
+    const hit = { at: Math.round(since + ctx.clockOffset), by: ctx.screenId, arena: ctx.arenaIndex };
+    addChainPoint(ctx, matchIndex, side, points, hit);
+  };
+  add('redFighter', tally.red, openedAt.red);
+  add('blueFighter', tally.blue, openedAt.blue);
 
   clearRefereeVotes(ctx, done);
 }
@@ -226,25 +283,66 @@ function clearRefereeVotes(ctx: CombatWriteContext, votes: RefereeScore[]): Prom
   return smartUpdate(ctx.db, refereePath(ctx.tournamentIndex, ctx.arenaIndex), patch);
 }
 
+/** Nhớ chừng này lần sửa tay gần nhất của một góc, để thử lại mà không cộng đôi */
+const KEEP_EDITS = 12;
+
+/** Giám Sát vừa đổi gì ở một góc, tính bằng CHÊNH LỆCH; `null` là không đổi gì */
+function diffFighter(before: Fighter, after: Fighter): ((f: Fighter) => Fighter) | null {
+  const score = after.score - before.score;
+  const legStrike = !!after.legStrike !== !!before.legStrike;
+  const caution = (Object.keys(after.caution || {}) as (keyof Caution)[])
+    .map((k) => [k, after.caution[k] - (before.caution?.[k] || 0)] as const)
+    .filter(([, d]) => d);
+  if (!score && !legStrike && !caution.length) return null;
+
+  return (f) => {
+    const next = { ...f, score: (f.score || 0) + score, caution: { ...f.caution } };
+    for (const [k, d] of caution) next.caution[k] = Math.max(0, (f.caution?.[k] || 0) + d);
+    if (legStrike) next.legStrike = after.legStrike;
+    return next;
+  };
+}
+
 /**
- * Ghi lại trạng thái thi đấu của trận hiện tại (điểm cộng/trừ tay, caution,
- * đòn chân) — CHỈ những ô Giám Sát thực sự đổi được.
+ * Ghi việc Giám Sát sửa tay ở trận hiện tại: điểm cộng/trừ, caution, đòn chân.
  *
- * Bản cũ `update` cả node `combat/{i}` với object `match` đang cầm; RTDB thay
- * NGUYÊN cây con `fighters`, nên một cú bấm cảnh cáo ở sân A xoá mất VĐV sân B
- * vừa điền vào cùng trận đó (bug save-match-lost-update). Tên / mã / result là
- * việc của replaceFighter, không phải của nút cảnh cáo.
+ * Gửi phần CHÊNH LỆCH so với `before` (bản máy chủ gửi về, chưa sửa), không gửi
+ * số tuyệt đối: chuỗi đòn hay máy khác vừa cộng điểm đúng lúc đó thì cả hai đều
+ * còn. Chỉ đụng ô vừa đổi — tên / mã / result là việc của replaceFighter.
+ *
+ * Mất mạng thì không có transaction, phải xếp hàng số tuyệt đối như trước.
  */
-export function saveMatch(ctx: CombatWriteContext, matchIndex: number, match: CombatMatch): void {
-  const patch: Record<string, any> = {};
-  for (const side of ['redFighter', 'blueFighter'] as FighterSide[]) {
-    const f = match.fighters[side];
-    if (!f) continue;
-    patch[`fighters/${side}/score`] = f.score;
-    patch[`fighters/${side}/caution`] = f.caution;
-    patch[`fighters/${side}/legStrike`] = f.legStrike;
+export function saveMatch(
+  ctx: CombatWriteContext,
+  matchIndex: number,
+  before: CombatMatch['fighters'] | null | undefined,
+  match: CombatMatch
+): void {
+  const sides: FighterSide[] = ['redFighter', 'blueFighter'];
+
+  if (!isOnline() || !before) {
+    const patch: Record<string, any> = {};
+    for (const side of sides) {
+      const f = match.fighters[side];
+      if (!f) continue;
+      patch[`fighters/${side}/score`] = f.score;
+      patch[`fighters/${side}/caution`] = f.caution;
+      patch[`fighters/${side}/legStrike`] = f.legStrike;
+    }
+    smartUpdate(ctx.db, combatPath(ctx.tournamentIndex, matchIndex), patch);
+    return;
   }
-  smartUpdate(ctx.db, combatPath(ctx.tournamentIndex, matchIndex), patch);
+
+  // Tính xong cả hai góc rồi mới ghi: ghi góc đầu là `onValue` thay ngay `match`
+  const edits = sides.map((side) =>
+    before[side] && match.fighters[side] ? diffFighter(before[side], match.fighters[side]) : null);
+  const id = newScreenId();
+  edits.forEach((apply, i) => {
+    if (!apply) return;
+    editFighter(ctx, matchIndex, sides[i], (f) =>
+      f.edits?.includes(id) ? undefined : { ...apply(f), edits: [...(f.edits || []), id].slice(-KEEP_EDITS) },
+    { tay: 1 });
+  });
 }
 
 /** Ghi kết quả thắng của trận */

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import React, { Component, createRef, RefObject } from 'react';
 import { database } from '../firebase';
-import { ref, set, get, update, child, onValue, off, Database, DatabaseReference } from "../firebaseDb";
+import { ref, set, get, update, child, onValue, off, Database, DatabaseReference, type DataSnapshot } from "../firebaseDb";
 import logo from '../assets/img/logo.png';
 import sound from '../assets/sound/School_Bell.mp3';
 import { ToastContainer, toast } from 'react-toastify';
@@ -34,6 +34,7 @@ import {
     resetRefereeScores,
     canRescoreMatch,
     zeroRefereeScores,
+    newScreenId,
     type CombatWriteContext,
 } from '../services/combatWriteService';
 
@@ -54,7 +55,6 @@ import {
     onNetworkChange,
     cacheCombatArena,
     getCachedCombatArena,
-    smartSet,
     syncPendingWrites,
     getPendingWritesCount
 } from '../services/offlineService';
@@ -233,6 +233,12 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
      * services/combatScoreSession.ts để màn này và bộ test e2e dùng CHUNG.
      */
     scoreSession: CombatScoreSession;
+    /** Tên của lần mở màn này: nhiều màn cùng một sân thì mỗi chuỗi chỉ một màn cộng */
+    private readonly screenId = newScreenId();
+    private clockOffset = 0;
+    /** Bản `combat` máy chủ gửi về gần nhất, không ai sửa được — để biết giám sát vừa đổi gì */
+    private combatSnap?: DataSnapshot;
+    private clockCleanup?: () => void;
     isHumanPauseTimer: boolean;
 
     // Time settings
@@ -445,6 +451,10 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             logSeats(slots, `${this.tournamentNoIndex}:combat:gd:${this.combatArenaNoIndex}:`);
         });
 
+        this.clockCleanup = onValue(ref(this.db, '.info/serverTimeOffset'), (snapshot) => {
+            this.clockOffset = Number(snapshot.val()) || 0;
+        });
+
         this.main();
     }
 
@@ -483,6 +493,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         if (this.presenceCleanup) {
             this.presenceCleanup();
         }
+        this.clockCleanup?.();
         this.stopLog?.();
     }
 
@@ -507,7 +518,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             if (this.combatObj) {
                 this.match = this.combatObj[this.matchNoCurrentIndex];
             }
-            this.showValue();
+            this.drawMatch();
             console.log('[Offline] Loaded match', this.matchNoCurrent, 'from cache');
         } else {
             console.warn('[Offline] No cache available');
@@ -546,6 +557,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             const combatRef = ref(this.db, 'tournament/' + this.tournamentNoIndex + '/combat');
             this.firebaseListeners.push(combatRef);
             onValue(combatRef, (snapshot) => {
+                this.combatSnap = snapshot;
                 this.combatObj = snapshot.val();
                 
                 // Cache data for offline mode
@@ -567,7 +579,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                     this.match = this.combatObj[this.matchNoCurrentIndex];
                 }
                 
-                this.showValue();
+                this.drawMatch();
             }, (error) => {
                 // Firebase error - có thể do mất mạng
                 console.warn('[Offline] Firebase error, trying cache:', error);
@@ -590,7 +602,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                         lastMatch: this.matchNoCurrent
                     });
                 }
-                this.showValue();
+                this.drawMatch();
             });
 
             // Subscribe to score updates from Firebase
@@ -689,17 +701,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         return String(round);
     }
 
-    /** Vẽ lại màn hình VÀ ghi cả trận lên Firebase. Chỉ cần vẽ thì gọi `drawMatch` */
-    showValue(): void {
-        if (!this.match) return;
-
-        if (this.combatObj && this.matchNoCurrentIndex !== undefined) {
-            // Use smartSet for offline support
-            smartSet(this.db, 'tournament/' + this.tournamentNoIndex + '/combat/' + this.matchNoCurrentIndex, this.combatObj[this.matchNoCurrentIndex]);
-        }
-        this.drawMatch();
-    }
-
+    /** Vẽ lại màn hình. ⚠️ Chỉ vẽ, đừng ghi gì ở đây — xem đầu combatWriteService.ts */
     drawMatch(): void {
         if (!this.match) return;
 
@@ -836,15 +838,18 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             db: this.db,
             tournamentIndex: this.tournamentNoIndex,
             arenaIndex: this.combatArenaNoIndex,
+            screenId: this.screenId,
+            clockOffset: this.clockOffset,
         };
     }
 
     saveMatch(): void {
         if (this.match && this.matchNoCurrentIndex !== undefined) {
-            saveMatchData(this.writeCtx, this.matchNoCurrentIndex, this.match);
+            // `match` vừa bị sửa tại chỗ; bản gốc chưa sửa còn trong snapshot
+            const before = this.combatSnap?.child(`${this.matchNoCurrentIndex}/fighters`).val();
+            saveMatchData(this.writeCtx, this.matchNoCurrentIndex, before, this.match);
             logEvent('sua-tay', this.logScore());
-            // Mất mạng thì lệnh ghi nằm trong hàng chờ, không có onValue nào vẽ
-            // lại. Đừng gọi showValue: nó xếp hàng thêm một lệnh ghi đè CẢ trận.
+            // Mất mạng thì lệnh ghi nằm trong hàng chờ, không có onValue nào vẽ lại
             this.drawMatch();
         }
     }
@@ -933,7 +938,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
             if (this.state.isOffline && this.combatObj) {
                 this.matchNoCurrentIndex = this.matchNoCurrent - 1;
                 this.match = this.combatObj[this.matchNoCurrentIndex];
-                this.showValue();
+                this.drawMatch();
             }
         }
         
@@ -1262,8 +1267,8 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
 
         const step = this.scoreSession.receive(referees);
         this.logStep(step, false);
-        commitScoreStep(this.writeCtx, this.matchNoCurrentIndex, this.match, step);
-        this.showValue();
+        commitScoreStep(this.writeCtx, this.matchNoCurrentIndex, step);
+        this.drawMatch();
     }
 
     /** Nhịp đồng hồ: tắt đèn khi hết chuỗi, bỏ chuỗi không đủ quá bán */
@@ -1273,8 +1278,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         const step = this.scoreSession.tick();
         if (!step.changed) return;
         this.logStep(step, true);
-        commitScoreStep(this.writeCtx, this.matchNoCurrentIndex, this.match, step);
-        // Chỉ vẽ lại đèn, không gọi showValue vì nó ghi cả trận
+        commitScoreStep(this.writeCtx, this.matchNoCurrentIndex, step);
         this.setState({ refereeScores: this.buildRefereeLamps() });
     }
 
@@ -1434,7 +1438,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                 timerBgColor: this.silverColor,
                 matchRound: this.formatRoundDisplay(this.fistRound)
             });
-            this.showValue();
+            this.drawMatch();
         }
     }
 

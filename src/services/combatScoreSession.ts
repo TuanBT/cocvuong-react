@@ -37,6 +37,8 @@ const SCORE_KEYS: ScoreKey[] = ['redScore', 'blueScore'];
 interface Hit {
   /** Mức điểm từng giám định đã bấm, 0 = chưa bấm */
   votes: number[];
+  /** Lúc giám định đầu tiên bấm */
+  openedAt: number;
   deadline: number;
   scored: boolean;
   lampUntil: number;
@@ -46,6 +48,8 @@ interface Hit {
 export interface ScoreStep {
   /** Điểm cộng vào trận */
   tally: { red: number; blue: number };
+  /** Lúc mở chuỗi vừa lên điểm, 0 = màu đó không lên điểm. Nhiều màn dựa vào đây để nhận ra cùng một chuỗi */
+  openedAt: { red: number; blue: number };
   /** Phiếu đã xử lý xong — PHẢI xoá trên Firebase, kẻo bị đếm lại ở chuỗi sau */
   done: RefereeScore[];
   /** Đèn có đổi không */
@@ -97,7 +101,7 @@ export class CombatScoreSession {
     }
 
     // Đồng hồ đếm từ cú bấm ĐẦU TIÊN, không phải từ số lần callback chạy
-    if (!hit) hit = { votes: incoming, deadline: now + this.windowSec * 1000, scored: false, lampUntil: 0 };
+    if (!hit) hit = { votes: incoming, openedAt: now, deadline: now + this.windowSec * 1000, scored: false, lampUntil: 0 };
     hit.votes = incoming;
     this.hits[key] = hit;
     step.changed = true;
@@ -109,7 +113,9 @@ export class CombatScoreSession {
 
     hit.scored = true;
     hit.lampUntil = Math.max(hit.deadline, now + LAMP_MIN_MS);
-    step.tally[key === 'redScore' ? 'red' : 'blue'] = score;
+    const color = key === 'redScore' ? 'red' : 'blue';
+    step.tally[color] = score;
+    step.openedAt[color] = hit.openedAt;
     markDone(step, key, incoming);
   }
 
@@ -138,6 +144,7 @@ export class CombatScoreSession {
 function emptyStep(numReferee: number): ScoreStep {
   return {
     tally: { red: 0, blue: 0 },
+    openedAt: { red: 0, blue: 0 },
     done: Array.from({ length: numReferee }, () => ({ redScore: 0, blueScore: 0 })),
     changed: false,
   };

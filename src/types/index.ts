@@ -59,6 +59,19 @@ export interface Fighter {
   caution: Caution;
   legStrike: boolean;
   score: number;
+  /** Chuỗi đòn vừa được cộng vào `score` gần nhất — xem `addChainPoint` */
+  hit?: ScoreHit;
+  /** Mã các lần sửa tay gần nhất — xem `saveMatch` */
+  edits?: string[];
+}
+
+export interface ScoreHit {
+  /** Giờ máy chủ (ms) lúc giám định đầu tiên bấm, theo màn đã cộng */
+  at: number;
+  /** Màn giám sát đã cộng */
+  by: string;
+  /** Sân đã chấm: hai sân lỡ mở cùng một trận là hai tổ giám định, hai chuỗi khác nhau */
+  arena: number;
 }
 
 export interface Caution {

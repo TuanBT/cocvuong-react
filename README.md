@@ -251,6 +251,17 @@ Nghỉ hơn 7 ngày giữa hai buổi thì bấm **Mở lại giải** ở Thi�
 **Nạp Excel vào giải đã đóng là bắt đầu giải mới** trên chính nó: xoá kết quả cũ của
 cả hai môn, mở giải, cấp số mới. Giám sát đã duyệt giữ nguyên quyền.
 
+## Nhiều màn giám sát cùng mở
+
+Một sân mở mấy màn đối kháng cũng được, mỗi chuỗi đòn vẫn chỉ cộng một lần. Màn nào
+cũng thấy đủ phiếu; điểm và dấu của chuỗi (`fighters/{góc}/hit`) ghi chung một
+transaction nên màn tới sau thấy dấu thì thôi. Sửa tay gửi phần chênh lệch, không gửi
+số tuyệt đối. Khi sửa `combatWriteService.ts` hay màn giám sát, giữ hai điều:
+
+- **Nhận dữ liệu về thì chỉ vẽ, không ghi ngược lại.**
+- **Đừng ghi góc của trận đang đấu bằng `update` nhiều ô** — phải qua `editFighter`.
+  SDK Firebase để màn đó kẹt số cũ nếu lệnh ấy đè lên một transaction chưa có hồi âm.
+
 ## Nhật ký giải
 
 Mỗi màn giám sát và giám định tự ghi lại diễn biến vào `tournamentLog/{giải}`:
@@ -277,6 +288,7 @@ Máy chết đột ngột (hết pin) mất tối đa khoảng 10 giây cuối c
 | Loại | Nghĩa |
 |---|---|
 | `bam` | Giám định đối kháng bấm; `ms` = máy chủ nhận sau bao lâu, thiếu `ms` = chưa bao giờ được nhận |
+| `da-cong` · `cong-hong` | Màn khác cùng sân đã cộng chuỗi này rồi nên thôi · thử mấy lần vẫn không ghi được điểm |
 | `len-diem` · `bam-them` · `bo-chuoi` | Đủ quá bán · bấm thêm khi chuỗi đã lên điểm · hết 2 giây mà chưa đủ |
 | `cham` · `chot-tay` | Giám định quyền gửi điểm (`tong: null` = bị từ chối) · giám sát chốt điểm tổng |
 | `sua-tay` · `het-gio` · `thang` | Kèm `do`/`xanh` = điểm, NN, CC, YT, té ngã, ra biên, đòn chân |
