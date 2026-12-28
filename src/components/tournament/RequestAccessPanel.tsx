@@ -4,6 +4,8 @@ import { Link, Prompt, withRouter } from 'react-router-dom';
 import Button from '../ui/Button';
 import Pagination from '../ui/Pagination';
 import AppTopBar from '../ui/AppTopBar';
+import MainScreenGate from './MainScreenGate';
+import Toast from '../ui/Toast';
 import { formatEventDate } from '../../utils/helpers';
 import { paginate } from '../../utils/pagination';
 import { AppUser } from '../../services/authService';
@@ -605,6 +607,7 @@ class RequestAccessPanel extends Component<RequestAccessPanelProps, RequestAcces
             <div className="bg-white rounded-card shadow-card border border-slate-100 p-5">{body}</div>
           </div>
         </div>
+        <Toast />
       </div>
     );
   }
@@ -640,20 +643,33 @@ class RequestAccessPanel extends Component<RequestAccessPanelProps, RequestAcces
       const available = ARENA_INDEXES.filter(
         (a) => staff?.assignments?.[`${kind}${a}` as ArenaAssignmentKey] === true
       );
+      const arenaKey = `${kind}${arenaIndex}` as ArenaAssignmentKey;
       return (
-        <>
-          {/* Quet trackpad hai ngon giua hiep khong duoc phep lam mat man cham */}
-          <Prompt message={this.guardLeaving} />
-          {children({
-            tournament: selected,
-            arenaIndex,
-            arenaKey: `${kind}${arenaIndex}` as ArenaAssignmentKey,
-            availableArenas: available.length ? available : ARENA_INDEXES,
-            isOwner: selected.ownerUid === user.uid,
-            onChangeArena: this.changeArena,
-            onChangeTournament: this.backToList,
-          })}
-        </>
+        <MainScreenGate
+          key={`${selected.id}/${arenaKey}`}
+          uid={user.uid}
+          tournament={selected}
+          arenaKey={arenaKey}
+          canDecide={this.isAdmin || !selected.ownerUid || selected.ownerUid === user.uid}
+          onChangeArena={this.changeArena}
+          shell={(title, subtitle, body) => this.shell(title, subtitle, body)}
+        >
+          {() => (
+            <>
+              {/* Quet trackpad hai ngon giua hiep khong duoc phep lam mat man cham */}
+              <Prompt message={this.guardLeaving} />
+              {children({
+                tournament: selected,
+                arenaIndex,
+                arenaKey,
+                availableArenas: available.length ? available : ARENA_INDEXES,
+                isOwner: selected.ownerUid === user.uid,
+                onChangeArena: this.changeArena,
+                onChangeTournament: this.backToList,
+              })}
+            </>
+          )}
+        </MainScreenGate>
       );
     }
 

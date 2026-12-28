@@ -65,7 +65,8 @@ mời bấm xin lại ở đó chỉ dựng lại đúng cái vòng lặp trên.
 **Chuông báo đơn** (`NotificationBell`) nằm cạnh ảnh tài khoản trên mọi thanh
 tiêu đề, gom đơn của **mọi** giải mình làm chủ. Trước đây bảng duyệt chỉ có ở
 `/thiet-dat`, mà chủ giải giữa giải thì ngồi ở màn giám sát — đơn về không ai
-thấy. Chuông tự ẩn khi không có đơn nào chờ.
+thấy. Chuông tự ẩn khi không có việc gì chờ. Sân nào mở hai màn giám sát cũng báo ở
+đây, và chủ giải chọn màn được chấm ngay trong chuông.
 
 **Báo bằng hình, không có tiếng.** Màn giám sát đã có tiếng riêng cho lượt thi
 (`Reg.mp3`) và cho hiệp đấu (`School_Bell.mp3`); mượn lại một trong hai cho
@@ -251,12 +252,31 @@ Nghỉ hơn 7 ngày giữa hai buổi thì bấm **Mở lại giải** ở Thi�
 **Nạp Excel vào giải đã đóng là bắt đầu giải mới** trên chính nó: xoá kết quả cũ của
 cả hai môn, mở giải, cấp số mới. Giám sát đã duyệt giữ nguyên quyền.
 
-## Nhiều màn giám sát cùng mở
+## Mỗi sân một màn giám sát
 
-Một sân mở mấy màn đối kháng cũng được, mỗi chuỗi đòn vẫn chỉ cộng một lần. Màn nào
-cũng thấy đủ phiếu; điểm và dấu của chuỗi (`fighters/{góc}/hit`) ghi chung một
-transaction nên màn tới sau thấy dấu thì thôi. Sửa tay gửi phần chênh lệch, không gửi
-số tuyệt đối. Khi sửa `combatWriteService.ts` hay màn giám sát, giữ hai điều:
+Hai màn cùng chấm một sân thì đọc chung bảng phiếu và xoá phiếu của nhau, nên mỗi sân
+chỉ **một màn chính** được chấm (`mainScreenService.ts`, `MainScreenGate`):
+
+| Tình huống | Chuyện gì xảy ra |
+|---|---|
+| Sân chưa có màn nào mở | Màn vừa mở là màn chính, không hỏi gì |
+| Mở thêm màn thứ hai | Bị chặn, kể cả cùng tài khoản. Chỉ chủ giải hoặc admin đổi được: bấm chuông, hoặc nút **Chấm ở màn này** trên màn của chính họ |
+| Màn chính tải lại trang, rớt mạng rồi có lại | Vẫn là màn chính, chấm tiếp |
+| Màn chính đóng hẳn | Khoảng 10 giây sau màn đang chờ hiện nút nhận sân; mở màn mới thì vào thẳng |
+| Máy chính mất điện, mất mạng đột ngột | Máy chủ có thể cần tới khoảng 1 phút mới biết. Gấp thì chủ giải chuyển ngay |
+
+Cần chiếu lên màn hình lớn thì nối dây từ máy giám sát, đừng mở trang trên máy khác.
+
+- **Không chắc thì cho chấm.** Mất mạng lúc mở hay rules từ chối thì sau 4 giây vẫn vào
+  chấm. Chỉ chặn khi máy chủ nói rõ có màn khác đang giữ sân.
+- Cần rules có `mainScreen`: **đẩy rules trước, web sau**.
+- Trang mở từ bản cũ không báo mình đang mở nên không bị tính. Đưa bản mới lên thì tải
+  lại trang trên mọi máy giám sát.
+
+Lớp phòng thủ phía dưới vẫn giữ: lỡ có hai màn cùng chấm thì mỗi chuỗi đòn vẫn chỉ cộng
+một lần. Điểm và dấu của chuỗi (`fighters/{góc}/hit`) ghi chung một transaction nên màn
+tới sau thấy dấu thì thôi. Sửa tay gửi phần chênh lệch, không gửi số tuyệt đối. Khi sửa
+`combatWriteService.ts` hay màn giám sát, giữ hai điều:
 
 - **Nhận dữ liệu về thì chỉ vẽ, không ghi ngược lại.**
 - **Đừng ghi góc của trận đang đấu bằng `update` nhiều ô** — phải qua `editFighter`.
@@ -304,6 +324,7 @@ Máy chết đột ngột (hết pin) mất tối đa khoảng 10 giây cuối c
 | `sua-tay` · `het-gio` · `thang` | Kèm `do`/`xanh` = điểm, NN, CC, YT, té ngã, ra biên, đòn chân |
 | `mat-mang` · `co-mang` · `ghe-sang` | Máy này rớt / nối lại · các ghế giám sát đang thấy sáng đèn |
 | `cho-ghi` · `gui-bu` · `bi-tu-choi` · `bo-ban-cu` | Lệnh ghi phải xếp hàng · gửi lại xong · bị rules từ chối · bỏ vì thuộc giải trước |
+| `man-bi-chan` · `nhan-san` | Màn này bị chặn vì sân có màn chính khác (`dangCham: true` = đang chấm thì bị chuyển đi) · màn đang bị chặn được vào chấm; `boi` = ai quyết định |
 | `dong-giai` · `giai-moi` · `nap-excel` | Đóng giải (`boKhong: 7` = tự đóng) · nạp Excel vào giải đã đóng, từ đây là giải mới · nạp vào giải đang mở |
 
 ## Kiểm thử

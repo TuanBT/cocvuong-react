@@ -291,6 +291,21 @@
       }
     },
 
+    // ----- Màn chính của từng sân ----------------------------------------------
+    // Mỗi sân một màn giám sát được chấm, xem `mainScreenService.ts`. Giám sát chỉ
+    // tự nhận sân khi chưa ai giữ, hoặc màn đang giữ không còn mở; đổi từ màn đang
+    // mở sang màn khác là việc của chủ giải.
+    "mainScreen": {
+      "$t": {
+        ".read": "auth != null",
+        ".write": "root.child('tournament/'+$t+'/setting/ownerUid').val() === auth.uid || (auth != null && !root.child('tournament/'+$t+'/setting/ownerUid').exists()) || root.child('appAdmin/'+auth.uid).val() === true",
+        "$arena": {
+          ".write": "(root.child('tournamentStaff/'+$t+'/'+auth.uid+'/assignments/'+$arena).val() === true || (auth != null && root.child('tournament/'+$t+'/setting/openAccess').val() === true)) && newData.child('uid').val() === auth.uid && (!data.exists() || data.child('screen').val() === newData.child('screen').val() || !root.child('presence/giam_sat/'+$t+'/'+$arena+'/'+data.child('screen').val()).exists())",
+          ".validate": "newData.child('screen').isString() && newData.child('uid').isString()"
+        }
+      }
+    },
+
     "presence": {
       ".read": true,
       "$k": {

@@ -1,8 +1,14 @@
 import React, { Component } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { AppUser } from '../../services/authService';
 import { arenaKeyLabel, assignedKeys } from '../../services/staffService';
-import { PendingRequest, subscribePendingRequests } from '../../services/notifyService';
+import {
+  PendingRequest, ScreenConflict, subscribePendingRequests, subscribeScreenConflicts,
+} from '../../services/notifyService';
+import { ArenaScreen, setMainScreen } from '../../services/mainScreenService';
+import { toast } from 'react-toastify';
+import ConfirmModal from '../ui/ConfirmModal';
 
 interface NotificationBellProps {
   user: AppUser;
@@ -13,7 +19,10 @@ interface NotificationBellProps {
 
 interface NotificationBellState {
   pending: PendingRequest[];
+  conflicts: ScreenConflict[];
   open: boolean;
+  /** Dang hoi lai truoc khi chuyen san sang man nay */
+  moving: { conflict: ScreenConflict; screen: ArenaScreen & { name: string } } | null;
 }
 
 /** "3 phút trước" — chu giai can biet don cho lau chua, khong can biet may gio */
@@ -45,11 +54,14 @@ function ago(ts: number): string {
  * Bam vao mot don la sang thang trang Thiet dat cua dung giai do; viec duyet
  * (tick san, canh bao hai nguoi mot san) van chi lam o mot cho — xem
  * `StaffApprovalPanel`.
+ *
+ * Rieng san co hai man giam sat thi chon ngay trong chuong: viec nay den giua
+ * tran, khong co thi gio di sang trang khac — xem `mainScreenService`.
  */
 class NotificationBell extends Component<NotificationBellProps, NotificationBellState> {
-  unsub: (() => void) | null = null;
+  unsub: (() => void)[] = [];
 
-  state: NotificationBellState = { pending: [], open: false };
+  state: NotificationBellState = { pending: [], conflicts: [], open: false, moving: null };
 
   componentDidMount() {
     this.subscribe();
@@ -60,24 +72,85 @@ class NotificationBell extends Component<NotificationBellProps, NotificationBell
   }
 
   componentWillUnmount() {
-    this.unsub?.();
-    this.unsub = null;
+    this.stop();
+  }
+
+  stop() {
+    this.unsub.forEach((stop) => stop());
+    this.unsub = [];
   }
 
   subscribe() {
-    this.unsub?.();
-    this.unsub = subscribePendingRequests(this.props.user.uid, (pending) => {
-      // Don cuoi cung duoc duyet xong thi dong hop luon, dung de mot cai hop
-      // rong mo tren man hinh
-      this.setState((prev) => ({ pending, open: prev.open && pending.length > 0 }));
-    });
+    this.stop();
+    const { uid } = this.props.user;
+    // Viec cuoi cung xong thi dong hop luon, dung de mot cai hop rong mo tren man hinh
+    this.unsub = [
+      subscribePendingRequests(uid, (pending) => this.setState((prev) => ({
+        pending, open: prev.open && pending.length + prev.conflicts.length > 0,
+      }))),
+      subscribeScreenConflicts(uid, (conflicts) => this.setState((prev) => (
+        // San nao cung mot man thi khong ve lai gi ca — chuong nay nam tren man cham
+        conflicts.length || prev.conflicts.length
+          ? { ...prev, conflicts, open: prev.open && prev.pending.length + conflicts.length > 0 }
+          : null
+      ))),
+    ];
+  }
+
+  move = async () => {
+    const { moving } = this.state;
+    if (!moving) return;
+    this.setState({ moving: null, open: false });
+    const { conflict, screen } = moving;
+    try {
+      await setMainScreen(conflict.tournamentId, conflict.arena, screen, this.props.user.uid);
+      toast.success(`${arenaKeyLabel(conflict.arena)} đã chuyển sang màn của ${screen.name || screen.device}.`);
+    } catch {
+      toast.error('Chưa chuyển được sân. Kiểm tra mạng rồi thử lại.');
+    }
+  };
+
+  renderConflict(c: ScreenConflict) {
+    return (
+      <div key={`${c.tournamentId}/${c.arena}`} data-san={c.arena} className="px-4 py-3 border-b border-slate-100 bg-amber-50">
+        <p className="m-0 text-sm font-semibold text-slate-800">
+          {arenaKeyLabel(c.arena)} đang mở {c.screens.length} màn giám sát
+        </p>
+        <p className="m-0 mb-2 text-xs text-slate-500 truncate">{c.tournamentName.replace(/\n/g, ' ')}</p>
+        {c.screens.map((s) => (
+          <div key={s.id} className="flex items-center gap-2 py-1.5">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-slate-700 truncate">{s.name || 'Giám sát'}</span>
+              <span className="block text-xs text-slate-500 truncate">{s.device} · mở {ago(s.openedAt)}</span>
+            </span>
+            {s.id === c.mainScreen ? (
+              <span className="text-xs font-semibold text-emerald-700 flex-shrink-0">
+                <i className="fa-solid fa-circle-check mr-1" aria-hidden="true" />Đang chấm
+              </span>
+            ) : (
+              <button type="button" onClick={() => this.setState({ moving: { conflict: c, screen: s } })}
+                className="text-xs font-semibold text-white bg-accent-600 hover:bg-accent-700 rounded-lg
+                  px-3 py-2 flex-shrink-0">
+                Cho màn này chấm
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    );
   }
 
   render() {
     const { tone = 'light', className = '' } = this.props;
-    const { pending, open } = this.state;
+    const { pending, conflicts, open, moving } = this.state;
+    const total = pending.length + conflicts.length;
 
-    if (!pending.length) return null;
+    if (!total) return null;
+
+    const summary = [
+      conflicts.length ? `${conflicts.length} sân có hai màn giám sát` : '',
+      pending.length ? `${pending.length} đơn xin quyền đang chờ duyệt` : '',
+    ].filter(Boolean).join(', ');
 
     const dark = tone === 'dark';
 
@@ -87,8 +160,8 @@ class NotificationBell extends Component<NotificationBellProps, NotificationBell
           type="button"
           onClick={() => this.setState((p) => ({ open: !p.open }))}
           aria-expanded={open}
-          aria-label={`${pending.length} đơn xin quyền đang chờ duyệt`}
-          title={`${pending.length} đơn đang chờ bạn duyệt`}
+          aria-label={summary}
+          title={summary}
           className={`relative flex items-center justify-center w-9 h-9 rounded-full
             transition-colors
             ${dark
@@ -101,7 +174,7 @@ class NotificationBell extends Component<NotificationBellProps, NotificationBell
           <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full
             bg-red-600 text-white text-[11px] font-bold leading-[18px] text-center
             ring-2 ring-white">
-            {pending.length > 9 ? '9+' : pending.length}
+            {total > 9 ? '9+' : total}
           </span>
         </button>
 
@@ -114,10 +187,14 @@ class NotificationBell extends Component<NotificationBellProps, NotificationBell
 
             <div className="absolute right-0 top-full mt-2 z-50 w-[22rem] max-w-[calc(100vw-1.5rem)]
               bg-white rounded-card shadow-pop border border-slate-200 overflow-hidden">
-              <p className="m-0 px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase
-                tracking-wide border-b border-slate-100">
-                {pending.length} đơn đang chờ duyệt
-              </p>
+              {conflicts.map((c) => this.renderConflict(c))}
+
+              {pending.length > 0 && (
+                <p className="m-0 px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase
+                  tracking-wide border-b border-slate-100">
+                  {pending.length} đơn đang chờ duyệt
+                </p>
+              )}
 
               <div className="max-h-80 overflow-y-auto">
                 {pending.map(({ tournamentId, tournamentName, request }) => {
@@ -168,12 +245,23 @@ class NotificationBell extends Component<NotificationBellProps, NotificationBell
 
               <p className="m-0 px-4 py-2 text-[11px] text-slate-400 leading-snug border-t
                 border-slate-100">
-                Bấm một đơn để mở Thiết đặt của giải đó rồi duyệt.
-                App không gửi được thông báo đẩy — đóng app là không thấy đơn mới nữa.
+                {pending.length > 0
+                  ? 'Bấm một đơn để mở Thiết đặt của giải đó rồi duyệt. App không gửi được thông báo đẩy — đóng app là không thấy đơn mới nữa.'
+                  : 'Mỗi sân chỉ một màn được chấm. Màn thứ hai đang bị chặn cho tới khi bạn chọn.'}
               </p>
             </div>
           </>
         )}
+
+        {/* Thanh tieu de co `backdrop-blur`, de hop thoai o trong do thi no bi nhot trong thanh */}
+        {createPortal(<ConfirmModal
+          isOpen={moving !== null}
+          title="Chuyển sân sang màn này?"
+          message={moving && `${arenaKeyLabel(moving.conflict.arena)}: màn đang chấm sẽ bị chặn ngay và đồng hồ hiệp bên đó mất. Điểm đã lên vẫn còn nguyên. Nên chuyển lúc nghỉ giữa trận.`}
+          confirmLabel="Chuyển"
+          onConfirm={this.move}
+          onCancel={() => this.setState({ moving: null })}
+        />, document.body)}
       </div>
     );
   }
