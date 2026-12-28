@@ -13,6 +13,7 @@ import { ROUNDS, REFEREE_COUNT, TIME_SCORE } from '../constants/rounds';
 
 import { CombatScoreSession, SCORE_TICK_MS, type ScoreStep } from '../services/combatScoreSession';
 import { logEvent, logSeats, startLog } from '../services/logService';
+import { markScored } from '../services/tournamentService';
 import { DEFAULT_COMBAT_CONST, DEFAULT_MATCH_OBJ } from '../constants/settings';
 import FitText from '../components/common/FitText';
 
@@ -964,6 +965,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                     if (this.match && this.matchNoCurrentIndex !== undefined) {
                         this.match.match.win = "red";
                         saveMatchWin(this.writeCtx, this.matchNoCurrentIndex, "red");
+                        this.markScored();
                         this.setState({
                             iconWinRed: true,
                             iconWinBlue: false,
@@ -1006,6 +1008,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
                     if (this.match && this.matchNoCurrentIndex !== undefined) {
                         this.match.match.win = "blue";
                         saveMatchWin(this.writeCtx, this.matchNoCurrentIndex, "blue");
+                        this.markScored();
                         this.setState({
                             iconWinBlue: true,
                             iconWinRed: false,
@@ -1209,6 +1212,16 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
         if (!this.match || !this.combatObj || this.matchNoCurrent === undefined) return;
         const filled = replaceFighterWrite(this.writeCtx, this.combatObj, this.matchNoCurrent, this.match, winColor);
         logEvent('len-nhanh', { tran: this.matchNoCurrent, toiTran: filled < 0 ? null : filled + 1 });
+    }
+
+    /**
+     * Giải còn đang chấm — bỏ không quá 7 ngày thì giải tự đóng.
+     *
+     * ⚠️ Chỉ gọi sau khi đã chốt xong một trận, đừng gọi lúc lên điểm: chậm một
+     * nhịp giữa chuỗi là hai màn cùng mở một sân ghi đè điểm của nhau.
+     */
+    private markScored(): void {
+        if (!this.props.access.tournament.demo) markScored(this.tournamentNoIndex);
     }
 
     /** Điểm và lỗi của trận hiện tại, dạng gọn cho nhật ký. Chạy ngay trước lúc chốt thắng nên không được ném lỗi */

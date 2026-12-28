@@ -172,7 +172,7 @@ function readRequestTree(raw: any): Record<TournamentId, AccessRequest[]> {
  */
 export async function loadAdminOverview(viewerUid: string): Promise<AdminOverview> {
   const [tournaments, staffRaw, requestRaw, users] = await Promise.all([
-    listAllTournaments(),
+    listAllTournaments(true),
     get(child(ref(database), 'tournamentStaff')).then((s) => s.val() || {}).catch(() => ({})),
     get(child(ref(database), 'tournamentRequest')).then((s) => s.val() || {}).catch(() => ({})),
     getAllUsers().catch(() => ({} as Record<string, UserProfile>)),

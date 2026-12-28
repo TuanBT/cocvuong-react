@@ -233,7 +233,7 @@ export function getPendingWritesCount(): number {
 // SYNC MANAGER
 // =============================================================================
 
-import { ref, set, update, Database } from '../firebaseDb';
+import { ref, get, set, update, Database } from '../firebaseDb';
 import type { TournamentId } from '../types';
 import { logEvent } from './logService';
 
@@ -256,6 +256,12 @@ export async function syncPendingWrites(
 
   for (const write of writes) {
     try {
+      if (await isFromEarlierRun(db, write)) {
+        removePendingWrite(write.id);
+        logEvent('bo-ban-cu', { duong: write.path });
+        continue;
+      }
+
       const dbRef = ref(db, write.path);
 
       if (write.operation === 'set') {
@@ -292,6 +298,17 @@ export async function syncPendingWrites(
   }
 
   return { success, failed, rejected };
+}
+
+/**
+ * Điểm còn kẹt trong máy từ trước khi giải được nạp Excel làm lại từ đầu: gửi
+ * lên là đè trận của giải trước vào giải mới.
+ */
+async function isFromEarlierRun(db: Database, write: PendingWrite): Promise<boolean> {
+  const [root, id] = write.path.split('/');
+  if (root !== 'tournament' || !id) return false;
+  const restartedAt = (await get(ref(db, `tournament/${id}/setting/restartedAt`))).val();
+  return typeof restartedAt === 'number' && write.timestamp < restartedAt;
 }
 
 function isPermissionDenied(err: any): boolean {

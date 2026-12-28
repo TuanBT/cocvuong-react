@@ -124,6 +124,12 @@ function searchFor(id: TournamentId | null, arena: number | null): string {
   return q ? `?${q}` : '';
 }
 
+/** Hai dòng tóm tắt giống hệt nhau, không kể mốc chấm gần nhất */
+function sameButMark(a: TournamentSummary, b: TournamentSummary): boolean {
+  const plain = (t: TournamentSummary) => JSON.stringify({ ...t, lastScoredAt: undefined });
+  return plain(a) === plain(b);
+}
+
 /**
  * Cong vao cua giam sat: chon giai -> xin quyen -> cho duyet -> vao thang san.
  *
@@ -403,7 +409,11 @@ class RequestAccessPanel extends Component<RequestAccessPanelProps, RequestAcces
     this.syncUrl(t.id, this.state.arenaIndex);
 
     this.unsubSummary = subscribeTournamentSummary(t.id, (fresh) => {
-      if (fresh) this.setState({ selected: fresh });
+      // Mốc chấm gần nhất đổi suốt giải mà màn chấm không dùng tới. Vẽ lại cả màn
+      // giữa một chuỗi đòn là chậm một nhịp, đủ để mất điểm
+      const { selected } = this.state;
+      if (!fresh || (selected && sameButMark(fresh, selected))) return;
+      this.setState({ selected: fresh });
     });
 
     // Chu giai / admin / giai mo tu do / giai cu chua co chu: bo han buoc duyet

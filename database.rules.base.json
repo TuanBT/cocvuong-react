@@ -32,6 +32,17 @@
         // Chủ giải toàn quyền trên giải mình; giải chưa có chủ vẫn mở.
         ".write": "!data.child('setting/ownerUid').exists() || data.child('setting/ownerUid').val() === auth.uid || root.child('appAdmin/'+auth.uid).val() === true",
 
+        // Mốc lần chấm gần nhất: giải bỏ không quá 7 ngày thì tự đóng. Giám sát
+        // sân nào cũng đóng được mốc, nhưng chỉ bằng giờ máy chủ NGAY LÚC ĐÓ —
+        // không ai lùi mốc để làm giải của người khác bị đóng. Vế `data` cho
+        // lượt chép nguyên cả giải.
+        "setting": {
+          "lastScoredAt": {
+            ".write": "root.child('tournamentStaff/'+$t+'/'+auth.uid+'/assignments/combat0').val() === true || root.child('tournamentStaff/'+$t+'/'+auth.uid+'/assignments/combat1').val() === true || root.child('tournamentStaff/'+$t+'/'+auth.uid+'/assignments/martial0').val() === true || root.child('tournamentStaff/'+$t+'/'+auth.uid+'/assignments/martial1').val() === true || (auth != null && root.child('tournament/'+$t+'/setting/openAccess').val() === true)",
+            ".validate": "newData.val() === now || newData.val() === data.val()"
+          }
+        },
+
         "combat": {
           // Giám sát BẤT KỲ sân nào của giải: replaceFighter điền VĐV thắng
           // sang trận kế tiếp, mà trận đó có thể thuộc sân kia.
@@ -108,7 +119,7 @@
       ".read": true,
       "$t": {
         ".write": "auth != null",
-        ".validate": "newData.child('tournamentName').val() === root.child('tournament/'+$t+'/setting/tournamentName').val() && newData.child('ownerUid').val() === root.child('tournament/'+$t+'/setting/ownerUid').val() && newData.child('ownerEmail').val() === root.child('tournament/'+$t+'/setting/ownerEmail').val() && newData.child('status').val() === root.child('tournament/'+$t+'/setting/status').val() && newData.child('openAccess').val() === root.child('tournament/'+$t+'/setting/openAccess').val() && newData.child('demo').val() === root.child('tournament/'+$t+'/setting/demo').val() && newData.child('createdAt').val() === root.child('tournament/'+$t+'/setting/createdAt').val() && newData.child('closedAt').val() === root.child('tournament/'+$t+'/setting/closedAt').val() && newData.child('eventDate').val() === root.child('tournament/'+$t+'/setting/eventDate').val()"
+        ".validate": "newData.child('tournamentName').val() === root.child('tournament/'+$t+'/setting/tournamentName').val() && newData.child('ownerUid').val() === root.child('tournament/'+$t+'/setting/ownerUid').val() && newData.child('ownerEmail').val() === root.child('tournament/'+$t+'/setting/ownerEmail').val() && newData.child('status').val() === root.child('tournament/'+$t+'/setting/status').val() && newData.child('openAccess').val() === root.child('tournament/'+$t+'/setting/openAccess').val() && newData.child('demo').val() === root.child('tournament/'+$t+'/setting/demo').val() && newData.child('createdAt').val() === root.child('tournament/'+$t+'/setting/createdAt').val() && (!newData.child('lastScoredAt').exists() || newData.child('lastScoredAt').val() === root.child('tournament/'+$t+'/setting/lastScoredAt').val()) && newData.child('closedAt').val() === root.child('tournament/'+$t+'/setting/closedAt').val() && newData.child('eventDate').val() === root.child('tournament/'+$t+'/setting/eventDate').val()"
       }
     },
 

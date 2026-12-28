@@ -33,9 +33,10 @@ import mauthodoikhang from '../assets/template/3-Mau_Tho_Doi_Khang.xlsx';
 import mauthothiquyen from '../assets/template/4-Mau_Tho_Thi_Quyen.xlsx';
 import { AppUser } from '../services/authService';
 import {
-  TournamentSummary, addTournament as createTournamentRecord, isLegacy, listTournaments,
+  TournamentSummary, addTournament as createTournamentRecord, importSchedule, isLegacy, listTournaments,
 } from '../services/tournamentService';
-import { syncTournamentCodes } from '../services/accessCodeService';
+import { spacedCode, syncTournamentCodes } from '../services/accessCodeService';
+import { logOnce } from '../services/logService';
 import type { TournamentId } from '../types';
 import { formatEventDate } from '../utils/helpers';
 import { pageOf, paginate } from '../utils/pagination';
@@ -398,6 +399,41 @@ class CreateTournamentContainer extends Component<CreateTournamentContainerProps
   // sat, thoi gian hiep). De ca hai noi thi hai trang cung sua mot thu ma
   // khong trang nao hien du trang thai.
 
+  /** Ghi lịch vừa nạp. Giải đang đóng thì lượt nạp này bắt đầu một giải mới. */
+  saveSchedule = async (schedule: object, mon: string, so: number) => {
+    const { user } = this.props;
+    const id = this.tournamentNoIndex;
+    try {
+      const { restarted, prefix } = await importSchedule(id, schedule, user.uid, this.isClosed);
+      logOnce(this.db, id, { vai: 'Tạo giải', uid: user.uid }, restarted ? 'giai-moi' : 'nap-excel', { mon, so });
+
+      if (!restarted) toast.success("Cập nhập thông tin giải đấu thành công!");
+      else if (prefix) toast.success(`Đã bắt đầu giải mới — số của giải là ${spacedCode(prefix)}.`);
+      else toast.warn('Đã bắt đầu giải mới nhưng chưa cấp được mã giám định — vào Thiết đặt cấp lại.');
+
+      this.setState((s) => ({
+        tournamentCreated: true,
+        summaries: restarted
+          ? s.summaries.map((t) => (t.id === id ? { ...t, status: 'open' as const } : t))
+          : s.summaries,
+      }));
+    } catch (err: any) {
+      toast.error(err?.message || 'Chưa ghi được giải. Kiểm tra mạng rồi thử lại.');
+    }
+  }
+
+  get isClosed(): boolean {
+    return this.summary?.status === 'closed';
+  }
+
+  /** Câu hỏi lại trước khi nạp: nói đúng những gì sắp mất */
+  importWarning(subject: string): string {
+    return this.isClosed
+      ? 'Giải này đã đóng nên nạp file sẽ BẮT ĐẦU GIẢI MỚI: xoá kết quả cũ của cả Đối Kháng lẫn Thi Quyền, mở giải và cấp số mới cho giám định. '
+        + 'Muốn giữ kết quả cũ thì quay lại bước 1 tạo một giải khác; muốn chấm tiếp giải cũ thì bấm “Mở lại giải” ở Thiết đặt.'
+      : `Việc này sẽ ghi đè toàn bộ thông tin ${subject} hiện có. Bạn có chắc chắn muốn tiếp tục?`;
+  }
+
   importCombat = () => {
     // Chỉ arrange nếu chưa arrange
     if (!this.combatStandardArray?.length) {
@@ -407,12 +443,7 @@ class CreateTournamentContainer extends Component<CreateTournamentContainerProps
       toast.error("Chưa có dữ liệu Đối Kháng để tạo giải. Vui lòng import file ở Bước 3.");
       return;
     }
-    if (this.combatObj) {
-      update(ref(this.db, 'tournament/' + this.tournamentNoIndex + '/'), this.combatObj as any).then(() => {
-        toast.success("Cập nhập thông tin giải đấu thành công!");
-        this.setState({ tournamentCreated: true }); // Mark as created
-      });
-    }
+    void this.saveSchedule(this.combatObj, 'doi-khang', this.combatObj.combat.length);
   }
 
   downloadCombat = () => {
@@ -447,12 +478,7 @@ class CreateTournamentContainer extends Component<CreateTournamentContainerProps
       toast.error("Chưa có dữ liệu Thi Quyền để tạo giải. Vui lòng import file ở Bước 3.");
       return;
     }
-    if (this.martialObj) {
-      update(ref(this.db, 'tournament/' + this.tournamentNoIndex + '/'), this.martialObj as any).then(() => {
-        toast.success("Cập nhập thông tin giải đấu thành công!");
-        this.setState({ tournamentCreated: true }); // Mark as created
-      });
-    }
+    void this.saveSchedule(this.martialObj, 'thi-quyen', this.martialObj.martial.length);
   }
 
   // Đọc sheet 'data' của file Excel. Mọi lỗi đều báo bằng toast thay vì chết im lặng trong reader.onload
@@ -956,7 +982,7 @@ class CreateTournamentContainer extends Component<CreateTournamentContainerProps
   confirmImportCombat = () => {
     this.showConfirm(
       'Khởi tạo Đối Kháng',
-      'Việc này sẽ ghi đè toàn bộ thông tin Đối Kháng hiện có. Bạn có chắc chắn muốn tiếp tục?',
+      this.importWarning('Đối Kháng'),
       () => {
         this.setLoading(true, 'Đang khởi tạo Đối Kháng...');
         setTimeout(() => {
@@ -970,7 +996,7 @@ class CreateTournamentContainer extends Component<CreateTournamentContainerProps
   confirmImportMartial = () => {
     this.showConfirm(
       'Khởi tạo Thi Quyền',
-      'Việc này sẽ ghi đè toàn bộ thông tin Thi Quyền hiện có. Bạn có chắc chắn muốn tiếp tục?',
+      this.importWarning('Thi Quyền'),
       () => {
         this.setLoading(true, 'Đang khởi tạo Thi Quyền...');
         setTimeout(() => {
@@ -1341,7 +1367,7 @@ class CreateTournamentContainer extends Component<CreateTournamentContainerProps
                             </span>
                           )}
                           {row.status === 'open' ? 'đang mở'
-                            : row.status === 'closed' ? 'đã đóng' : 'chưa mở'}
+                            : row.status === 'closed' ? 'đã đóng · nạp Excel là bắt đầu giải mới' : 'chưa mở'}
                           {!row.ownerUid && ' · giải cũ chưa có chủ'}
                         </span>
                       )}

@@ -131,6 +131,15 @@ export function logSeats(onlineSlots: Set<string>, seatPrefix: string): void {
   addRow('ghe-sang', { ghe: seats });
 }
 
+/** Ghi một việc làm ngoài màn chấm (đóng giải, nạp Excel…): mở, ghi một dòng, đóng */
+export function logOnce(
+  db: Database, t: TournamentId, who: LogWho, type: string, data?: LogData
+): void {
+  const stop = startLog(db, t, who);
+  logEvent(type, data);
+  stop();
+}
+
 // ==================== Bên trong ====================
 
 function errorText(err: any): string {

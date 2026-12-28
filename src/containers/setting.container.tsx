@@ -15,7 +15,7 @@ import StaffApprovalPanel from '../components/tournament/StaffApprovalPanel';
 import { DEFAULT_SETTING } from '../constants/settings';
 import { AppUser } from '../services/authService';
 import {
-  TournamentSummary, canPurge, closeTournament, demoFirst, isLegacy, listTournaments,
+  IDLE_CLOSE_DAYS, TournamentSummary, canPurge, closeTournament, demoFirst, isLegacy, listTournaments,
   openTournament, purgeTournament, reopenTournament, setOpenAccess, claimTournament,
   syncTournamentIndex,
 } from '../services/tournamentService';
@@ -24,7 +24,7 @@ import {
   PREFIX_LENGTH, TournamentCodePlan,
   isPrefixFree, reissueTournamentCodes, resolvePrefix, spacedCode, splitLegacySeats, syncTournamentCodes,
 } from '../services/accessCodeService';
-import { logEvent, startLog } from '../services/logService';
+import { logOnce } from '../services/logService';
 import { isAdmin } from '../services/adminService';
 import { resetMatch, zeroRefereeScores } from '../services/combatWriteService';
 import { pageOf, paginate } from '../utils/pagination';
@@ -595,9 +595,7 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
   /** Viec cua chu giai lam doi dien bien ca giai — ghi vao nhat ky cua giai dang chon */
   logAction(type: string, data?: Record<string, unknown>) {
     if (this.state.selected?.demo) return;
-    const stop = startLog(this.db, this.index, { vai: 'Thiết đặt', uid: this.props.user.uid });
-    logEvent(type, data);
-    stop();
+    logOnce(this.db, this.index, { vai: 'Thiết đặt', uid: this.props.user.uid }, type, data);
   }
 
   resetTournament = () => {
@@ -838,6 +836,12 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
             onClick={selected.status === 'closed' ? this.handleReopen : this.handleOpen}>
             {selected.status === 'closed' ? 'Mở lại giải' : 'Mở giải'}
           </Button>
+        )}
+
+        {!legacy && selected.status === 'closed' && (
+          <span className="text-xs text-slate-500">
+            Giải tự đóng khi {IDLE_CLOSE_DAYS} ngày không ai chấm. Mở lại để chấm tiếp, hoặc nạp Excel ở Tạo giải để bắt đầu giải mới.
+          </span>
         )}
 
         {!legacy && selected.status === 'open' && (

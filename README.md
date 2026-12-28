@@ -238,6 +238,19 @@ lại được.
 gọi đều phải ở `services/` hoặc `utils/` — nhờ vậy bộ e2e gọi được **code thật**
 chứ không chép lại, và sửa `src/` là test bắt được ngay.
 
+## Giải tự đóng, nạp Excel làm giải mới
+
+Giải đang mở mà **7 ngày không ai chấm thì tự đóng**: ẩn khỏi bảng chọn, trả 2 số về
+kho, kết quả giữ nguyên. Tính từ lần cuối có trận chốt thắng hoặc lượt quyền chấm
+xong (`setting/lastScoredAt`, mỗi máy giám sát ghi nhiều nhất một lần mỗi giờ), nên
+giải chưa chốt trận nào thì không bao giờ tự đóng.
+App không có máy chủ chạy nền: quá hạn là mọi bảng chọn coi giải đã đóng ngay, còn
+việc thu mã chạy khi chủ giải hoặc admin mở app.
+
+Nghỉ hơn 7 ngày giữa hai buổi thì bấm **Mở lại giải** ở Thiết đặt rồi cấp lại mã.
+**Nạp Excel vào giải đã đóng là bắt đầu giải mới** trên chính nó: xoá kết quả cũ của
+cả hai môn, mở giải, cấp số mới. Giám sát đã duyệt giữ nguyên quyền.
+
 ## Nhật ký giải
 
 Mỗi màn giám sát và giám định tự ghi lại diễn biến vào `tournamentLog/{giải}`:
@@ -250,6 +263,7 @@ node read-log.mjs                          # các giải đang có nhật ký
 node read-log.mjs 0 --tom-tat              # giải 0: tóm tắt từng máy
 node read-log.mjs 0 --tran=12              # mọi việc của trận 12, đúng thứ tự giờ
 node read-log.mjs 0 --loai=mat-mang,bo-chuoi
+node read-log.mjs 0 --lan=1                # giải trước, nếu khoá 0 đã nạp Excel làm giải mới
 ```
 
 **Nhật ký không bao giờ được cản việc chấm** (xem [src/services/logService.ts](src/services/logService.ts)):
@@ -267,7 +281,8 @@ Máy chết đột ngột (hết pin) mất tối đa khoảng 10 giây cuối c
 | `cham` · `chot-tay` | Giám định quyền gửi điểm (`tong: null` = bị từ chối) · giám sát chốt điểm tổng |
 | `sua-tay` · `het-gio` · `thang` | Kèm `do`/`xanh` = điểm, NN, CC, YT, té ngã, ra biên, đòn chân |
 | `mat-mang` · `co-mang` · `ghe-sang` | Máy này rớt / nối lại · các ghế giám sát đang thấy sáng đèn |
-| `cho-ghi` · `gui-bu` · `bi-tu-choi` | Lệnh ghi phải xếp hàng · gửi lại xong · bị rules từ chối |
+| `cho-ghi` · `gui-bu` · `bi-tu-choi` · `bo-ban-cu` | Lệnh ghi phải xếp hàng · gửi lại xong · bị rules từ chối · bỏ vì thuộc giải trước |
+| `dong-giai` · `giai-moi` · `nap-excel` | Đóng giải (`boKhong: 7` = tự đóng) · nạp Excel vào giải đã đóng, từ đây là giải mới · nạp vào giải đang mở |
 
 ## Kiểm thử
 

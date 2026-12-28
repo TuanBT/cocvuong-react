@@ -20,6 +20,7 @@ import NotificationBell from '../components/tournament/NotificationBell';
 import RefereeStatusBar from '../components/referee/RefereeStatusBar';
 import { subscribeSlotPresence } from '../services/firebaseService';
 import { logEvent, logSeats, startLog } from '../services/logService';
+import { markScored } from '../services/tournamentService';
 import { noFocusOnClick } from '../utils/helpers';
 import { slotString } from '../services/accessCodeService';
 
@@ -730,6 +731,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
   restoreMatch(): void {
     this.syncTurnLock();
     logEvent('chuyen-luot', { noiDung: this.matchMartialNoCurrent, luot: this.teamMartialNoCurrent });
+    this.markScored();
 
     smartSet(this.db, 'tournament/' + this.tournamentNoIndex + '/martialArena/' + this.martialArenaNoIndex + '/lastMatchMartial', {
       "matchMartialNo": this.matchMartialNoCurrent,
@@ -748,6 +750,11 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
       this.showValue();
     });
 
+  }
+
+  /** Giải còn đang chấm — bỏ không quá 7 ngày thì giải tự đóng */
+  private markScored(): void {
+    if (!this.props.access.tournament.demo) markScored(this.tournamentNoIndex);
   }
 
   takeMainScore = (): void => {
@@ -800,6 +807,7 @@ class GiamSatThiQuyenContainer extends Component<GiamSatThiQuyenProps, GiamSatTh
       noiDung: this.matchNoCurrentIndex + 1, luot: this.teamNoCurrentIndex + 1,
       diem: parseInt(this.refereeMartialScore) || 0,
     });
+    this.markScored();
     this.refereeMartialScore = "";
     this.setState({ 
       refereeResultBox: '000',

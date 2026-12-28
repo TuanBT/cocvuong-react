@@ -16,10 +16,13 @@
  *
  * Doi lai: mat phep kiem "chi muc co lien mach khong" — xem `readTournamentIndex`.
  */
-import { ref, get, set, update, remove, child, push, onValue, off } from '../firebaseDb';
-import { database } from '../firebase';
+import {
+  ref, get, set, update, remove, child, push, onValue, off, serverTimestamp,
+} from '../firebaseDb';
+import { auth, database } from '../firebase';
 import { DEFAULT_SETTING } from '../constants/settings';
-import { revokeTournamentCodes } from './accessCodeService';
+import { revokeTournamentCodes, syncTournamentCodes } from './accessCodeService';
+import { logOnce } from './logService';
 import type { TournamentId } from '../types';
 
 // Dinh nghia nam o `src/types` chu khong o day: `accessCodeService` cung can
@@ -41,6 +44,8 @@ export interface TournamentSummary {
   demo: boolean;
   createdAt?: number;
   closedAt?: number;
+  /** Lan cham gan nhat, chinh xac toi mot gio. Vang = chua cham tran nao. */
+  lastScoredAt?: number;
   /** Ngay giai dien ra, `YYYY-MM-DD`. Vang o giai cu — dung tu bia ra. */
   eventDate?: string;
 }
@@ -62,6 +67,7 @@ export function toSummary(id: TournamentId, setting: any): TournamentSummary {
     demo: setting?.demo === true,
     createdAt: setting?.createdAt,
     closedAt: setting?.closedAt,
+    lastScoredAt: setting?.lastScoredAt,
     eventDate: typeof setting?.eventDate === 'string' ? setting.eventDate : undefined,
   };
 }
@@ -104,7 +110,7 @@ const INDEX_PATH = 'tournamentIndex';
 /** Nhung truong duoc chep sang chi muc — dung ten cua `setting` de doc lai bang `toSummary` */
 const INDEX_FIELDS = [
   'tournamentName', 'ownerUid', 'ownerEmail', 'status', 'openAccess', 'demo',
-  'createdAt', 'closedAt', 'eventDate',
+  'createdAt', 'closedAt', 'lastScoredAt', 'eventDate',
 ] as const;
 
 /** Truong vang mat phai VANG HAN chu khong duoc thanh `null` — rules so khop tung o mot */
@@ -266,17 +272,19 @@ export async function listTournaments(): Promise<TournamentSummary[]> {
  * Tach ra thanh mot ham rieng chu khong them tham so `includeDeleted`: moi cho
  * goi `listTournaments` deu la cho khong duoc thay giai da xoa, va mot tham so
  * mac dinh `false` la thu de quen bat.
+ *
+ * @param asAdmin Dong han moi giai da bo khong, khong rieng giai cua minh
  */
-export async function listAllTournaments(): Promise<TournamentSummary[]> {
+export async function listAllTournaments(asAdmin = false): Promise<TournamentSummary[]> {
   const indexed = await readTournamentIndex();
-  if (indexed) return indexed;
+  if (indexed) return closeIdle(indexed, asAdmin);
 
   // Chi muc TRONG — he thong moi tinh, hoac chua ai dung chi muc bao gio.
   // Nguoi o day deu da dang nhap nen ghi duoc: va luon de lan sau khong phai
   // doc ca cay nua.
   const raw = await readTournamentTree();
   void writeIndexFromTree(raw).catch(() => undefined);
-  return summariesFromTree(raw);
+  return closeIdle(summariesFromTree(raw), asAdmin);
 }
 
 /**
@@ -293,7 +301,7 @@ export async function listAllTournaments(): Promise<TournamentSummary[]> {
 export async function listPublicTournaments(): Promise<TournamentSummary[]> {
   const indexed = await readTournamentIndex();
   const list = indexed || summariesFromTree(await readTournamentTree());
-  return list
+  return (await closeIdle(list))
     .filter((t) => !t.demo && !isDeleted(t))
     .sort((a, b) => byCreated(b, a));
 }
@@ -471,8 +479,140 @@ export async function reopenTournament(id: TournamentId): Promise<void> {
   await update(ref(database, `tournament/${id}/setting`), {
     status: 'open',
     closedAt: null,
+    // Con moc cu thi giai vua mo lai da qua han, dong lai ngay lap tuc
+    lastScoredAt: null,
   });
   await syncTournamentIndex(id);
+}
+
+// ==================== Tu dong ====================
+
+/** Khong ai cham suot chung nay ngay thi giai tu dong */
+export const IDLE_CLOSE_DAYS = 7;
+const MARK_EVERY_MS = 60 * 60 * 1000;
+const markedAt = new Map<TournamentId, number>();
+
+/**
+ * Giam sat vua cham: dong moc de biet giai con dang dung.
+ *
+ * Moi may ghi nhieu nhat mot lan moi gio, va khong cho: moc hong thi giai chi
+ * lau tu dong hon, con viec cham khong duoc vuong gi o day.
+ */
+export function markScored(id: TournamentId): void {
+  if (Date.now() - (markedAt.get(id) || 0) < MARK_EVERY_MS) return;
+  markedAt.set(id, Date.now());
+  set(ref(database, `tournament/${id}/setting/lastScoredAt`), serverTimestamp())
+    .then(() => syncTournamentIndex(id))
+    .catch(() => undefined);
+}
+
+/** Gio may chu: may nao chay sai ngay thi khong duoc phep dong giai cua nguoi ta */
+function serverNow(): Promise<number> {
+  return new Promise((resolve) => {
+    onValue(
+      ref(database, '.info/serverTimeOffset'),
+      (snap) => resolve(Date.now() + (Number(snap.val()) || 0)),
+      { onlyOnce: true }
+    );
+  });
+}
+
+/** Chua cham tran nao thi khong tinh — mo giai truoc ca thang la chuyen thuong */
+function isIdle(t: TournamentSummary, now: number): boolean {
+  return t.status === 'open' && !t.demo && !!t.lastScoredAt
+    && now - t.lastScoredAt > IDLE_CLOSE_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/**
+ * Giai bo khong qua han thi hien la DA DONG, va dong that neu nguoi dang mo app
+ * co quyen (chu giai, hoac admin o trang quan tri).
+ *
+ * App khong co may chu chay nen, nen khong co ai dong dung gio: han duoc xet moi
+ * lan liet ke giai. Chi muc co the cham hon `setting` mot nhip — phai doc lai
+ * `setting` truoc khi ket luan, khong thi giai dang cham bien khoi bang chon.
+ */
+async function closeIdle(
+  list: TournamentSummary[],
+  asAdmin = false
+): Promise<TournamentSummary[]> {
+  if (!list.some((t) => t.lastScoredAt)) return list;
+  const now = await serverNow();
+
+  return Promise.all(list.map(async (t) => {
+    if (!isIdle(t, now)) return t;
+    const fresh = await getTournamentSummary(t.id).catch(() => null);
+    if (!fresh || !isIdle(fresh, now)) return fresh || t;
+
+    const uid = auth.currentUser?.uid;
+    if (uid && (asAdmin || fresh.ownerUid === uid)) {
+      await closeTournament(t.id).then(
+        () => logOnce(database, t.id, { vai: 'Tự động', uid }, 'dong-giai', { boKhong: IDLE_CLOSE_DAYS }),
+        () => undefined
+      );
+    }
+    return { ...fresh, status: 'closed' as TournamentStatus };
+  }));
+}
+
+// ==================== Nap Excel ====================
+
+export interface ImportResult {
+  /** Giai dang dong nen luot nap nay da bat dau mot giai moi */
+  restarted: boolean;
+  /** 2 so moi cua giai; rong la chua cap duoc ma */
+  prefix: string;
+}
+
+/**
+ * Ghi lich vua nap tu Excel vao giai.
+ *
+ * Giai dang mo thi chi de mon vua nap. Giai DA DONG thi coi nhu bat dau giai
+ * moi tren chinh khoa do: xoa ket qua cu cua ca hai mon, mo giai, cap so moi.
+ * Danh sach giam sat giu nguyen. `restartedAt` de may nao con giu diem chua gui
+ * cua giai truoc thi biet ma bo — xem `syncPendingWrites`.
+ *
+ * @param mayRestart Chu giai da duoc bao la ket qua cu se mat. Chua bao ma giai
+ *   vua bi dong o noi khac thi dung lai, khong tu y xoa.
+ */
+export async function importSchedule(
+  id: TournamentId,
+  schedule: object,
+  ownerUid: string,
+  mayRestart: boolean
+): Promise<ImportResult> {
+  const setting = (await get(child(ref(database), `tournament/${id}/setting`))).val();
+  const t = toSummary(id, setting);
+
+  if (t.status !== 'closed' && !isIdle(t, await serverNow())) {
+    await update(ref(database, `tournament/${id}`), schedule);
+    return { restarted: false, prefix: '' };
+  }
+  if (!mayRestart) throw new Error('Giải này vừa được đóng. Tải lại trang rồi nạp lại.');
+
+  await revokeTournamentCodes(id);
+  const today = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD
+  await update(ref(database, `tournament/${id}`), {
+    combat: null,
+    combatArena: null,
+    martial: null,
+    martialArena: null,
+    martialTurnLock: null,
+    ...schedule,
+    'setting/status': 'open',
+    'setting/closedAt': null,
+    'setting/lastScoredAt': null,
+    'setting/restartedAt': serverTimestamp(),
+    // Ngay cua giai truoc; chu giai da dat ngay moi thi giu
+    'setting/eventDate': t.eventDate && t.eventDate >= today ? t.eventDate : null,
+  });
+  await syncTournamentIndex(id);
+
+  const codes = await syncTournamentCodes(id, {
+    combatReferees: setting?.combat?.isShowFiveReferee ? 5 : 3,
+    martialReferees: setting?.martial?.isShowFiveReferee ? 5 : 3,
+    useArenaB: setting?.combat?.isShowArenaB !== false,
+  }, ownerUid).catch(() => null);
+  return { restarted: true, prefix: codes?.prefix || '' };
 }
 
 export async function setOpenAccess(id: TournamentId, value: boolean): Promise<void> {
