@@ -262,6 +262,16 @@ số tuyệt đối. Khi sửa `combatWriteService.ts` hay màn giám sát, gi�
 - **Đừng ghi góc của trận đang đấu bằng `update` nhiều ô** — phải qua `editFighter`.
   SDK Firebase để màn đó kẹt số cũ nếu lệnh ấy đè lên một transaction chưa có hồi âm.
 
+## Điểm tổng quyền
+
+Máy giám định tự tính điểm tổng, nên nó gửi điểm của ô, điểm tổng và `rev` **chung một
+lệnh**; `rev.prev` là bản bảng điểm đã dùng để tính. Rules từ chối nếu bảng đã đổi từ
+lúc đọc, máy đọc lại rồi tính lại. Nhờ vậy điện thoại mạng chậm không đè được điểm của
+người khác hay số giám sát đã chốt tay.
+
+> Web này cần rules có `rev`. **Đẩy rules trước, web sau**; chạy trên rules cũ thì giám
+> định không gửi được điểm quyền nào. Lùi bản thì ngược lại: web trước, rules sau.
+
 ## Nhật ký giải
 
 Mỗi màn giám sát và giám định tự ghi lại diễn biến vào `tournamentLog/{giải}`:

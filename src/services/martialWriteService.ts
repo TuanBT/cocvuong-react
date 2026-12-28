@@ -8,7 +8,9 @@
  * QUY TẮC: đây là chỗ DUY NHẤT ghi điểm thi quyền. Hai màn thi quyền và bộ
  * test e2e đều gọi vào đây.
  *
- * Hai luật giữ cho điểm không bị nuốt:
+ * Ba luật giữ cho điểm không bị nuốt:
+ *   · Điểm tổng luôn đi chung một lệnh với điểm vừa bấm, và máy chủ chỉ nhận khi
+ *     nó được tính từ bảng điểm MỚI NHẤT (`rev`, rules canh).
  *   · Điểm tổng Giám Sát ghi đè bằng tay là QUYẾT ĐỊNH CUỐI của lượt đó —
  *     giám định bấm sau không được tính lại đè lên (`finalScoreOverride`).
  *   · Một lượt thi chỉ thuộc về MỘT sân tại một thời điểm (`martialTurnLock`).
@@ -16,7 +18,8 @@
 
 import { Database, ref, get, update, runTransaction } from '../firebaseDb';
 import { smartUpdate, smartSet } from './offlineService';
-import { emptyRefereeMartial, type MartialContent, type MartialTeamEntry } from '../utils/martialBuilder';
+import { emptyRefereeMartial, type MartialContent, type MartialRev, type MartialTeamEntry } from '../utils/martialBuilder';
+import { shortId } from '../utils/helpers';
 import type { TournamentId } from '../types';
 
 // ==================== Context ====================
@@ -147,24 +150,41 @@ export function rankTeams(content: MartialContent | null | undefined): {
 
 // ==================== Ghi Firebase ====================
 
+/** Cả tổ bấm một nhịp thì mỗi vòng có ít nhất một máy ghi xong, nên ngần này là dư */
+const MAX_TRIES = 20;
+
+const lastSubmit = new Map<string, Promise<unknown>>();
+
+/** Cùng một ô thì cú bấm trước xong mới tới cú sau, kẻo cú trước thử lại rồi đè lên cú sau */
+function inOrder<T>(key: string, job: () => Promise<T>): Promise<T> {
+  const run = (lastSubmit.get(key) || Promise.resolve()).then(job, job);
+  lastSubmit.set(key, run);
+  const done = () => { if (lastSubmit.get(key) === run) lastSubmit.delete(key); };
+  run.then(done, done);
+  return run;
+}
+
 /**
  * Giám định gửi điểm cho một đội.
  *
  * Trả về điểm tổng sau khi chấm, hoặc `null` nếu cú chấm bị TỪ CHỐI.
  *
- * Hai cửa kiểm, chạy TRƯỚC khi ghi bất cứ thứ gì:
+ * Điểm của ô và điểm tổng đi CHUNG một lệnh, kèm `rev.prev` = bản bảng điểm đã
+ * đọc để tính ra tổng đó. Rules từ chối cả lệnh nếu bảng đã đổi từ lúc đọc
+ * (người khác vừa bấm, Giám Sát vừa chốt tay); đọc lại rồi tính lại. Bản cũ ghi
+ * điểm, đọc lại, rồi mới ghi tổng: điện thoại mạng chậm gửi tổng cũ lên sau cùng,
+ * đè mất điểm người khác hoặc đè số Giám Sát đã chốt.
+ *
+ * Hai cửa kiểm, xét lại ở MỖI lần thử:
  *   1. Lượt thi này có đang thuộc sân của giám định không (khoá lượt thi).
  *   2. Giám Sát đã chốt điểm tổng bằng tay chưa (`finalScoreOverride`).
- *
- * Bị từ chối thì KHÔNG ghi gì cả. Ghi điểm vào bảng rồi chặn ở bước tính tổng
- * là kiểu sai nguy hiểm nhất: bảng trên màn hình mang điểm của sân này, còn
- * điểm tổng lại là của sân kia — nhìn vào không ai biết số nào đúng, mà lần
- * chấm kế tiếp sẽ tính tổng từ bảng đã bị pha tạp.
+ * Bị từ chối thì KHÔNG ghi gì cả: bảng mang điểm sân này mà tổng của sân kia thì
+ * nhìn vào không ai biết số nào đúng.
  *
  * Nơi gọi PHẢI báo cho giám định biết khi trả về `null` — bấm vào hư không mà
  * máy vẫn báo "chấm điểm thành công" là mất điểm không ai phát hiện.
  */
-export async function submitMartialRefereeScore(
+export function submitMartialRefereeScore(
   ctx: MartialWriteContext,
   matchIdx: number,
   teamIdx: number,
@@ -172,36 +192,46 @@ export async function submitMartialRefereeScore(
   score: number,
   numReferee: number
 ): Promise<number | null> {
-  const { db, tournamentIndex: t } = ctx;
-  const teamPath = martialTeamPath(t, matchIdx, teamIdx);
+  const teamPath = martialTeamPath(ctx.tournamentIndex, matchIdx, teamIdx);
+  const teamRef = ref(ctx.db, teamPath);
 
-  // 1. Sân khác đang giữ lượt thi này
-  const holder = await martialTurnHolder(ctx, matchIdx, teamIdx);
-  if (holder !== -1 && holder !== ctx.arenaIndex) {
-    console.warn(`[thi quyền] lượt ${matchIdx + 1}/${teamIdx + 1} đang do sân ${holder} chấm — từ chối`);
-    return null;
-  }
+  return inOrder(`${teamPath}/${refereeIndex}`, async () => {
+    let denied: { rev?: string; err: unknown } | null = null;
 
-  const before = await get(ref(db, teamPath));
-  const teamObj = before.val();
-  if (!teamObj) return null;
+    for (let tries = 1; ; tries++) {
+      const [holder, snap] = await Promise.all([martialTurnHolder(ctx, matchIdx, teamIdx), get(teamRef)]);
 
-  // 2. Giám Sát đã "Lấy điểm chính" -> giữ nguyên quyết định của Giám Sát.
-  //    Muốn chấm lại thì Giám Sát ghi đè lần nữa bằng số đúng.
-  if (teamObj.finalScoreOverride === true) {
-    console.warn('[thi quyền] điểm tổng lượt này đã do Giám Sát chốt tay — từ chối');
-    return null;
-  }
+      // 1. Sân khác đang giữ lượt thi này
+      if (holder !== -1 && holder !== ctx.arenaIndex) {
+        console.warn(`[thi quyền] lượt ${matchIdx + 1}/${teamIdx + 1} đang do sân ${holder} chấm — từ chối`);
+        return null;
+      }
 
-  await update(ref(db, martialRefereePath(t, matchIdx, teamIdx, refereeIndex)), { score });
+      const team = snap.val() as MartialTeamEntry | null;
+      if (!team) return null;
 
-  const after = await get(ref(db, teamPath));
-  const teamAfter = after.val();
-  if (!teamAfter) return null;
+      // 2. Giám Sát đã "Lấy điểm chính" -> giữ nguyên quyết định của Giám Sát.
+      //    Muốn chấm lại thì Giám Sát ghi đè lần nữa bằng số đúng.
+      if (team.finalScoreOverride === true) {
+        console.warn('[thi quyền] điểm tổng lượt này đã do Giám Sát chốt tay — từ chối');
+        return null;
+      }
 
-  const finalScore = computeFinalScore(teamAfter.refereeMartial, numReferee);
-  await update(ref(db, teamPath), { finalScore: parseInt(String(finalScore)) });
-  return finalScore;
+      // Bảng vẫn y nguyên mà bị từ chối: không phải do ai chen vào, mà là hết quyền (mã bị mở khoá)
+      if (denied && (denied.rev === team.rev?.id || tries > MAX_TRIES)) throw denied.err;
+
+      const referees = team.refereeMartial.map((r, i) => (i === refereeIndex ? { score } : r));
+      const finalScore = parseInt(String(computeFinalScore(referees, numReferee)));
+      const rev: MartialRev = { id: shortId(), prev: team.rev?.id ?? null };
+      try {
+        await update(teamRef, { [`refereeMartial/${refereeIndex}/score`]: score, finalScore, rev });
+        return finalScore;
+      } catch (err: any) {
+        if (!/permission.denied/i.test(`${err?.code} ${err?.message}`)) throw err;
+        denied = { rev: team.rev?.id, err };
+      }
+    }
+  });
 }
 
 /**
@@ -212,8 +242,9 @@ export async function submitMartialRefereeScore(
  * rồi ghi đè, xoá mất quyết định của Giám Sát mà không cảnh báo gì
  * (bug martial-override-overwritten).
  *
- * Ghi CẢ BA ô trong một lệnh: hai lệnh `update` liên tiếp như bản cũ để hở một
- * khe cho cú chấm chen vào giữa.
+ * Ghi tất cả trong một lệnh: hai lệnh `update` liên tiếp như bản cũ để hở một
+ * khe cho cú chấm chen vào giữa. `rev` mới làm cú chấm nào đang trên đường gửi,
+ * tính từ bảng trước lúc chốt, bị máy chủ từ chối.
  */
 export function overrideMartialFinalScore(
   ctx: MartialWriteContext,
@@ -225,6 +256,7 @@ export function overrideMartialFinalScore(
     finalScore: finalScore || 0,
     finalScoreOverride: true,
     refereeMartial: emptyRefereeMartial(),
+    rev: { id: shortId(), tay: true } as MartialRev,
   });
 }
 

@@ -616,6 +616,7 @@ class SettingContainer extends Component<SettingContainerProps, SettingContainer
           team.finalScore = 0;
           // Con co nay thi giam dinh cham lai bi tu choi — xem `submitMartialRefereeScore`
           delete team.finalScoreOverride;
+          delete team.rev;
           for (const r of team.refereeMartial || []) r.score = 0;
         }
       }

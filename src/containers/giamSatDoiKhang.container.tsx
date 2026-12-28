@@ -18,7 +18,7 @@ import { DEFAULT_COMBAT_CONST, DEFAULT_MATCH_OBJ } from '../constants/settings';
 import FitText from '../components/common/FitText';
 
 // Import utils
-import { convertWinLoseFormat, noFocusOnClick } from '../utils/helpers';
+import { convertWinLoseFormat, noFocusOnClick, shortId } from '../utils/helpers';
 import { getReadableTextColor } from '../utils/contrast';
 
 // Import Score Sync utilities
@@ -34,7 +34,6 @@ import {
     resetRefereeScores,
     canRescoreMatch,
     zeroRefereeScores,
-    newScreenId,
     type CombatWriteContext,
 } from '../services/combatWriteService';
 
@@ -234,7 +233,7 @@ class GiamSatDoiKhangContainer extends Component<GiamSatDoiKhangProps, GiamSatDo
      */
     scoreSession: CombatScoreSession;
     /** Tên của lần mở màn này: nhiều màn cùng một sân thì mỗi chuỗi chỉ một màn cộng */
-    private readonly screenId = newScreenId();
+    private readonly screenId = shortId();
     private clockOffset = 0;
     /** Bản `combat` máy chủ gửi về gần nhất, không ai sửa được — để biết giám sát vừa đổi gì */
     private combatSnap?: DataSnapshot;

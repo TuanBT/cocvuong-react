@@ -23,6 +23,7 @@ import { isOnline, smartSet, smartUpdate } from './offlineService';
 import { logEvent } from './logService';
 import type { ScoreStep } from './combatScoreSession';
 import { TIME_SCORE } from '../constants/rounds';
+import { shortId } from '../utils/helpers';
 import { Caution, CombatMatch, Fighter, RefereeScore, ScoreHit, TournamentId } from '../types';
 
 // ==================== Context ====================
@@ -33,14 +34,12 @@ export interface CombatWriteContext {
   tournamentIndex: TournamentId;
   /** Index sân: 0 = Sân A, 1 = Sân B */
   arenaIndex: number;
-  /** Tên riêng của lần mở màn này, xem `newScreenId` */
+  /** Tên riêng của lần mở màn này (`shortId`) */
   screenId: string;
   /** Giờ máy chủ trừ giờ máy này (ms) — từ `.info/serverTimeOffset` */
   clockOffset: number;
 }
 
-/** Mã ngắn ngẫu nhiên, đủ để không trùng trong một trận */
-export const newScreenId = (): string => Math.random().toString(36).slice(2, 8);
 
 // ==================== Đường dẫn Firebase ====================
 
@@ -336,7 +335,7 @@ export function saveMatch(
   // Tính xong cả hai góc rồi mới ghi: ghi góc đầu là `onValue` thay ngay `match`
   const edits = sides.map((side) =>
     before[side] && match.fighters[side] ? diffFighter(before[side], match.fighters[side]) : null);
-  const id = newScreenId();
+  const id = shortId();
   edits.forEach((apply, i) => {
     if (!apply) return;
     editFighter(ctx, matchIndex, sides[i], (f) =>

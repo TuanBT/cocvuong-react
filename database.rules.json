@@ -72,9 +72,19 @@
               "$k": {
                 // Điểm tổng của đội do CHÍNH máy giám định tính lại sau mỗi
                 // lần chấm (submitMartialRefereeScore). Khoá ô này thì điểm
-                // tổng đứng im mãi.
+                // tổng đứng im mãi. Giám Sát chốt tay rồi thì thôi.
                 "finalScore": {
-                  ".write": "root.child('codeSession/'+auth.uid+'/code').isString() && root.child('codeSession/'+auth.uid+'/slot').isString() && root.child('accessCode/'+root.child('codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:')"
+                  ".write": "root.child('codeSession/'+auth.uid+'/code').isString() && root.child('codeSession/'+auth.uid+'/slot').isString() && root.child('accessCode/'+root.child('codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:') && data.parent().child('finalScoreOverride').val() !== true"
+                },
+                // Bản của bảng điểm. Máy giám định gửi điểm + tổng + `rev` chung
+                // một lệnh; `prev` phải đúng là bản đang nằm trên máy chủ, không
+                // thì tổng ấy tính từ bảng cũ và cả lệnh bị từ chối. Để ở
+                // `.validate` cho mọi quyền đều phải theo, kể cả giải mở tự do.
+                // `tay`: Giám Sát chốt tay, luôn nhận. Hai vế còn lại cho lượt
+                // ghi lại nguyên bảng (cài lại trận, chép giải).
+                "rev": {
+                  ".write": "root.child('codeSession/'+auth.uid+'/code').isString() && root.child('codeSession/'+auth.uid+'/slot').isString() && root.child('accessCode/'+root.child('codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:')",
+                  ".validate": "newData.child('prev').val() === data.child('id').val() || newData.child('tay').val() === true || newData.child('id').val() === data.child('id').val() || !data.parent().exists()"
                 },
                 "refereeMartial": {
                   "$r": {
@@ -82,7 +92,7 @@
                     // kiểm được đúng giải + đúng vị trí giám định, không kiểm
                     // được đúng sân. Vá bằng lastMatchMartial — việc tuỳ chọn,
                     // xem mục 6 của kế hoạch.
-                    ".write": "root.child('codeSession/'+auth.uid+'/code').isString() && root.child('codeSession/'+auth.uid+'/slot').isString() && root.child('accessCode/'+root.child('codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:') && root.child('codeSession/'+auth.uid+'/slot').val().endsWith(':'+$r)"
+                    ".write": "root.child('codeSession/'+auth.uid+'/code').isString() && root.child('codeSession/'+auth.uid+'/slot').isString() && root.child('accessCode/'+root.child('codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:') && root.child('codeSession/'+auth.uid+'/slot').val().endsWith(':'+$r) && data.parent().parent().child('finalScoreOverride').val() !== true"
                   }
                 }
               }
@@ -322,11 +332,15 @@
               "team": {
                 "$k": {
                   "finalScore": {
-                    ".write": "root.child('dev/codeSession/'+auth.uid+'/code').isString() && root.child('dev/codeSession/'+auth.uid+'/slot').isString() && root.child('dev/accessCode/'+root.child('dev/codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('dev/codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:')"
+                    ".write": "root.child('dev/codeSession/'+auth.uid+'/code').isString() && root.child('dev/codeSession/'+auth.uid+'/slot').isString() && root.child('dev/accessCode/'+root.child('dev/codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('dev/codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:') && data.parent().child('finalScoreOverride').val() !== true"
+                  },
+                  "rev": {
+                    ".write": "root.child('dev/codeSession/'+auth.uid+'/code').isString() && root.child('dev/codeSession/'+auth.uid+'/slot').isString() && root.child('dev/accessCode/'+root.child('dev/codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('dev/codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:')",
+                    ".validate": "newData.child('prev').val() === data.child('id').val() || newData.child('tay').val() === true || newData.child('id').val() === data.child('id').val() || !data.parent().exists()"
                   },
                   "refereeMartial": {
                     "$r": {
-                      ".write": "root.child('dev/codeSession/'+auth.uid+'/code').isString() && root.child('dev/codeSession/'+auth.uid+'/slot').isString() && root.child('dev/accessCode/'+root.child('dev/codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('dev/codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:') && root.child('dev/codeSession/'+auth.uid+'/slot').val().endsWith(':'+$r)"
+                      ".write": "root.child('dev/codeSession/'+auth.uid+'/code').isString() && root.child('dev/codeSession/'+auth.uid+'/slot').isString() && root.child('dev/accessCode/'+root.child('dev/codeSession/'+auth.uid+'/code').val()+'/claimedUid').val() === auth.uid && root.child('dev/codeSession/'+auth.uid+'/slot').val().beginsWith($t+':martial:gd:') && root.child('dev/codeSession/'+auth.uid+'/slot').val().endsWith(':'+$r) && data.parent().parent().child('finalScoreOverride').val() !== true"
                     }
                   }
                 }

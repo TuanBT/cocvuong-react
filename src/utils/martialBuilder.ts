@@ -23,6 +23,18 @@ export interface MartialTeamEntry {
   no: number;
   finalScore: number;
   refereeMartial: { score: number }[];
+  /** Giám Sát đã chốt điểm tổng bằng tay */
+  finalScoreOverride?: boolean;
+  /** Bản hiện tại của bảng điểm lượt này — xem `submitMartialRefereeScore` */
+  rev?: MartialRev;
+}
+
+export interface MartialRev {
+  id: string;
+  /** Bản đã đọc để tính ra điểm tổng này; máy chủ từ chối nếu không còn là bản mới nhất */
+  prev?: string | null;
+  /** Giám Sát chốt tay — luôn được nhận */
+  tay?: true;
 }
 
 export interface MartialContent {

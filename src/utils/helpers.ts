@@ -201,3 +201,6 @@ export default {
   throttle,
   formatEventDate
 };
+
+/** Mã ngắn ngẫu nhiên, đủ để không trùng trong một trận / một lượt thi */
+export const shortId = (): string => Math.random().toString(36).slice(2, 8);
